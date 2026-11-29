@@ -3,7 +3,7 @@ import { Manga } from '@/types/manga';
 export function MangaInfo({ manga }: { manga: Manga }) {
   return (
     <div className="bg-[#16161a] rounded-xl p-6 border border-gray-800">
-      <h3 className="text-xl font-bold mb-4 text-gray-100">Synopsis</h3>
+      <h3 className="text-xl font-bold mb-4 text-gray-100">Tóm tắt</h3>
       <p className="text-gray-300 leading-relaxed mb-6 whitespace-pre-wrap">
         {manga.description}
       </p>
