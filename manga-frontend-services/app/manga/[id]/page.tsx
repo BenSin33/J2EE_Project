@@ -4,10 +4,13 @@ import { FollowMangaButton } from '@/components/library/FollowMangaButton';
 import { MangaHero } from '@/components/manga/MangaHero';
 import { MangaInfo } from '@/components/manga/MangaInfo';
 import { ChapterList } from '@/components/manga/ChapterList';
+import { ReadActions } from '@/components/manga/ReadActions';
+import Link from 'next/link';
 import { Navbar } from '@/components/common/Navbar';
 import { Footer } from '@/components/common/Footer';
 import { Manga, Chapter } from '@/types/manga';
 import { fetchMangaById, fetchChaptersByMangaId } from '@/lib/api';
+import { contentRatingLabel, statusLabel } from '@/lib/mangaLabels';
 
 const DEFAULT_MOCK_MANGA: Manga = {
   id: 'demo',
@@ -44,7 +47,8 @@ const DEFAULT_MOCK_CHAPTERS: Chapter[] = [
 export default async function MangaDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  let manga: Manga = { ...DEFAULT_MOCK_MANGA, id };
+  // The Solo Leveling mock is only for the /manga/demo page; real ids never fall back to it.
+  let manga: Manga | null = id === 'demo' ? DEFAULT_MOCK_MANGA : null;
   let chapters: Chapter[] = id === 'demo' ? DEFAULT_MOCK_CHAPTERS : [];
 
   if (id && id !== 'demo') {
@@ -59,14 +63,14 @@ export default async function MangaDetailPage({ params }: { params: Promise<{ id
           contentRating: ((remoteManga.contentRating || 'SAFE').toUpperCase() as Manga['contentRating']),
           coverArtUrl: remoteManga.coverImageUrl || remoteManga.coverUrl || remoteManga.coverArtUrl || DEFAULT_MOCK_MANGA.coverArtUrl,
           tags: Array.isArray(remoteManga.tags) && remoteManga.tags.length > 0 ? remoteManga.tags : [{ id: '1', name: remoteManga.originType?.toUpperCase() || 'Manga' }],
-          authors: Array.isArray(remoteManga.authors) && remoteManga.authors.length > 0 ? remoteManga.authors : [{ id: '1', name: 'MangaDex Official' }],
+          authors: Array.isArray(remoteManga.authors) ? remoteManga.authors : [],
           artists: remoteManga.artists || [],
           createdAt: remoteManga.createdAt || new Date().toISOString(),
           updatedAt: remoteManga.updatedAt || new Date().toISOString()
         };
       }
     } catch {
-      // Fallback to default
+      // Rendered below as a "not found / backend unavailable" message.
     }
 
     try {
@@ -89,40 +93,59 @@ export default async function MangaDetailPage({ params }: { params: Promise<{ id
     }
   }
 
+  if (!manga) {
+    return (
+      <div className="min-h-screen bg-[#0a0a0c] text-gray-100 flex flex-col">
+        <Navbar />
+        <main className="flex-1 flex items-center justify-center px-4 py-16">
+          <div role="alert" className="max-w-md rounded-xl border border-gray-800 bg-[#16161a] p-8 text-center">
+            <h1 className="text-2xl font-bold text-white">Không tìm thấy truyện</h1>
+            <p className="mt-2 text-gray-400">Truyện không tồn tại, đã bị gỡ, hoặc máy chủ đang tạm thời không phản hồi. Vui lòng thử lại sau.</p>
+            <div className="mt-6 flex justify-center gap-3">
+              <Link href={`/manga/${id}`} className="rounded-lg bg-gray-700 px-4 py-2 transition hover:bg-gray-600">Thử lại</Link>
+              <Link href="/" className="rounded-lg bg-violet-600 px-4 py-2 text-white transition hover:bg-violet-500">← Về trang chủ</Link>
+            </div>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  const latestUpdate = chapters.length > 0 ? chapters[chapters.length - 1].publishAt : manga.updatedAt;
+  const details: [string, string][] = [
+    ['Tác giả', manga.authors.length > 0 ? manga.authors.map(a => a.name).join(', ') : 'Đang cập nhật'],
+    ['Trạng thái', statusLabel(manga.status)],
+    ['Độ tuổi', contentRatingLabel(manga.contentRating)],
+    ['Số chương', String(chapters.length)],
+    ['Cập nhật', new Date(latestUpdate).toLocaleDateString('vi-VN')],
+  ];
+
   return (
     <div className="min-h-screen bg-[#0a0a0c] text-gray-100 flex flex-col">
       <Navbar />
       <main className="flex-1 w-full pb-12">
-        <MangaHero manga={manga} />
-        
+        <MangaHero manga={manga} actions={<ReadActions mangaId={id} chapters={chapters} />} />
+
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2">
             <MangaInfo manga={manga} />
             <RatingPanel key={`rating-${id}`} mangaId={id} />
             <FollowMangaButton key={`follow-${id}`} mangaId={id} />
-            <ChapterList chapters={chapters} />
+            <ChapterList mangaId={id} chapters={chapters} />
             <CommentSection key={`comment-${id}`} mangaId={id} />
           </div>
           <div className="hidden lg:block space-y-6">
             <div className="bg-[#16161a] border border-gray-800 rounded-xl p-6">
-              <h3 className="font-bold text-lg mb-4 text-white">About the Author</h3>
-              <p className="text-gray-400 text-sm leading-relaxed">
-                {manga.authors.map(a => a.name).join(', ')} is a South Korean web novel author renowned for their phenomenal action sequences and world-building.
-              </p>
-            </div>
-            
-            <div className="bg-[#16161a] border border-gray-800 rounded-xl p-6">
-              <h3 className="font-bold text-lg mb-4 text-white">Details</h3>
-              <div className="space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Status</span>
-                  <span className="text-gray-200 font-medium">{manga.status}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Format</span>
-                  <span className="text-gray-200 font-medium">Long Strip</span>
-                </div>
-              </div>
+              <h3 className="font-bold text-lg mb-4 text-white">Thông tin truyện</h3>
+              <dl className="space-y-3 text-sm">
+                {details.map(([label, value]) => (
+                  <div key={label} className="flex justify-between gap-4">
+                    <dt className="text-gray-500">{label}</dt>
+                    <dd className="text-right text-gray-200 font-medium">{value}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
           </div>
         </div>

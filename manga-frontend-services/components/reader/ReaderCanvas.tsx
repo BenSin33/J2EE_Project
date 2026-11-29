@@ -1,6 +1,9 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ReaderPage } from '@/types/reader';
+import { READER_WIDTH_CLASS, useReaderSettings } from '@/lib/readerSettings';
+
 function PageImage({ page, eager }: { page: ReaderPage; eager: boolean }) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -31,13 +34,40 @@ function PageImage({ page, eager }: { page: ReaderPage; eager: boolean }) {
         loading={eager ? 'eager' : 'lazy'}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className="block h-auto w-full object-contain"
+        className="mx-auto block h-auto w-full object-contain"
       />
     )}
   </div>;
 }
-export function ReaderCanvas({ pages, initialPage = 1, onPageChange }: { pages: ReaderPage[]; initialPage?: number; onPageChange?: (page: number) => void }) {
+
+/** Ignore shortcuts while the user types (e.g. in the comment box) or holds a modifier key. */
+function isTypingTarget(event: KeyboardEvent) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return true;
+  const target = event.target as HTMLElement | null;
+  return !!target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+}
+
+export function preloadImage(url: string) {
+  const image = new Image();
+  image.referrerPolicy = 'no-referrer';
+  image.src = url;
+}
+
+interface ModeProps {
+  pages: ReaderPage[];
+  startPage: number;
+  widthClass: string;
+  pageGap: boolean;
+  keyboardEnabled: boolean;
+  onPageChange?: (page: number) => void;
+  onPrevChapter?: () => void;
+  onNextChapter?: () => void;
+}
+
+function VerticalReader({ pages, startPage, widthClass, pageGap, keyboardEnabled, onPageChange, onPrevChapter, onNextChapter }: ModeProps) {
   const container = useRef<HTMLDivElement>(null);
+  // Only scroll to the restored page once, when this mode mounts.
+  const [initialPage] = useState(startPage);
   useEffect(() => {
     const element = container.current;
     if (!element) return;
@@ -51,9 +81,100 @@ export function ReaderCanvas({ pages, initialPage = 1, onPageChange }: { pages: 
     nodes.forEach(node => observer.observe(node));
     return () => observer.disconnect();
   }, [pages, initialPage, onPageChange]);
+
+  useEffect(() => {
+    if (!keyboardEnabled) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (isTypingTarget(event)) return;
+      if (event.key === 'ArrowLeft' && onPrevChapter) { event.preventDefault(); onPrevChapter(); }
+      if (event.key === 'ArrowRight' && onNextChapter) { event.preventDefault(); onNextChapter(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [keyboardEnabled, onPrevChapter, onNextChapter]);
+
   return <div ref={container} className="flex w-full flex-col items-center bg-[#0a0a0c] py-4">
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-2">
+    <div className={`mx-auto flex w-full flex-col ${widthClass} ${pageGap ? 'gap-2' : 'gap-0'}`}>
       {pages.map((page, index) => <PageImage key={page.pageNumber + ':' + page.imageUrl} page={page} eager={index < 2} />)}
     </div>
   </div>;
+}
+
+function PagedReader({ pages, startPage, widthClass, keyboardEnabled, onPageChange, onPrevChapter, onNextChapter }: ModeProps) {
+  const [page, setPage] = useState(() => Math.min(Math.max(startPage, 1), pages.length));
+  const top = useRef<HTMLDivElement>(null);
+  const total = pages.length;
+
+  const goTo = useCallback((target: number) => {
+    if (target < 1) { onPrevChapter?.(); return; }
+    if (target > total) { onNextChapter?.(); return; }
+    setPage(target);
+    onPageChange?.(target);
+    top.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [total, onPageChange, onPrevChapter, onNextChapter]);
+
+  useEffect(() => {
+    if (!keyboardEnabled) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (isTypingTarget(event)) return;
+      if (event.key === 'ArrowLeft') { event.preventDefault(); goTo(page - 1); }
+      if (event.key === 'ArrowRight') { event.preventDefault(); goTo(page + 1); }
+      if (event.key === 'Home') { event.preventDefault(); goTo(1); }
+      if (event.key === 'End') { event.preventDefault(); goTo(total); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [keyboardEnabled, goTo, page, total]);
+
+  // Warm the browser cache with the next two pages so flipping feels instant.
+  useEffect(() => { pages.slice(page, page + 2).forEach(next => preloadImage(next.imageUrl)); }, [pages, page]);
+
+  const onImageClick = (event: MouseEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest('button, a')) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    goTo(event.clientX - box.left < box.width / 2 ? page - 1 : page + 1);
+  };
+
+  const current = pages[page - 1];
+  const controls = <div className="flex items-center justify-center gap-3 py-3 text-sm">
+    <button onClick={() => goTo(page - 1)} disabled={page === 1 && !onPrevChapter} className="flex items-center gap-1 rounded-lg bg-gray-800 px-3 py-1.5 transition hover:bg-gray-700 disabled:opacity-40">
+      <ChevronLeft className="h-4 w-4" /> {page === 1 ? 'Chương trước' : 'Trang trước'}
+    </button>
+    <label className="flex items-center gap-2 text-gray-300">
+      <span className="sr-only">Chọn trang</span>
+      <select value={page} onChange={event => goTo(Number(event.target.value))} className="rounded-lg border border-gray-700 bg-[#16161a] px-2 py-1">
+        {pages.map(item => <option key={item.pageNumber} value={item.pageNumber}>Trang {item.pageNumber}</option>)}
+      </select>
+      <span>/ {total}</span>
+    </label>
+    <button onClick={() => goTo(page + 1)} disabled={page === total && !onNextChapter} className="flex items-center gap-1 rounded-lg bg-gray-800 px-3 py-1.5 transition hover:bg-gray-700 disabled:opacity-40">
+      {page === total ? 'Chương sau' : 'Trang sau'} <ChevronRight className="h-4 w-4" />
+    </button>
+  </div>;
+
+  return <div ref={top} className="w-full scroll-mt-20 bg-[#0a0a0c] py-2">
+    {controls}
+    <div className={`mx-auto w-full cursor-pointer select-none ${widthClass}`} onClick={onImageClick} title="Bấm nửa trái để lùi, nửa phải để sang trang">
+      <PageImage key={current.pageNumber + ':' + current.imageUrl} page={current} eager />
+    </div>
+    {controls}
+  </div>;
+}
+
+export function ReaderCanvas({ pages, currentPage = 1, onPageChange, onPrevChapter, onNextChapter, keyboardEnabled = true }: {
+  pages: ReaderPage[];
+  /** Page to start from when the reader (or a reading mode) mounts. */
+  currentPage?: number;
+  onPageChange?: (page: number) => void;
+  onPrevChapter?: () => void;
+  onNextChapter?: () => void;
+  keyboardEnabled?: boolean;
+}) {
+  const [settings] = useReaderSettings();
+  const props: ModeProps = {
+    pages, startPage: currentPage, widthClass: READER_WIDTH_CLASS[settings.readerWidth], pageGap: settings.pageGap,
+    keyboardEnabled, onPageChange, onPrevChapter, onNextChapter,
+  };
+  // Different components per mode: switching remounts and resumes from the current page.
+  return settings.readingMode === 'PAGED' ? <PagedReader {...props} /> : <VerticalReader {...props} />;
 }

@@ -16,8 +16,8 @@ export async function fetchMangaById(id: string) {
   return res.json();
 }
 
-export async function fetchChaptersByMangaId(mangaId: string) {
-  const res = await fetch(`${API_BASE_URL}/manga/${mangaId}/chapters`, { cache: 'no-store' });
+export async function fetchChaptersByMangaId(mangaId: string, signal?: AbortSignal) {
+  const res = await fetch(`${API_BASE_URL}/manga/${mangaId}/chapters`, { cache: 'no-store', signal });
   if (!res.ok) throw new Error('Failed to fetch chapters');
   return res.json();
 }
@@ -26,6 +26,15 @@ export async function fetchChapterById(chapterId: string) {
   const res = await fetch(`${API_BASE_URL}/chapter/${chapterId}`, { cache: 'no-store' });
   if (!res.ok) throw new Error('Failed to fetch chapter');
   return res.json();
+}
+
+/** Chapters of a manga in reading order (the backend sorts them by chapter number). */
+export async function fetchChapterNav(mangaId: string, signal?: AbortSignal): Promise<import('@/types/reader').ChapterNavItem[]> {
+  const list: unknown = await fetchChaptersByMangaId(mangaId, signal);
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((item): item is { id: string; chapterNumber?: string | null; title?: string | null } => !!item && typeof item.id === 'string')
+    .map(item => ({ id: item.id, chapterNumber: item.chapterNumber || '?', title: item.title || null }));
 }
 
 export async function fetchReaderChapter(chapterId: string, signal?: AbortSignal): Promise<import('@/types/reader').ReaderChapter> {
