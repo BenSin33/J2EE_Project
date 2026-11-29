@@ -6,11 +6,16 @@ import { READER_WIDTH_CLASS, useReaderSettings } from '@/lib/readerSettings';
 
 function PageImage({ page, eager }: { page: ReaderPage; eager: boolean }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Until the image arrives, reserve space from the page's declared size. Without it every unloaded
+  // page is 0px tall, the pages pile up at the top and the scroll observer reports the wrong page.
+  const placeholder = !failed && !loaded && page.width > 0 && page.height > 0
+    ? { aspectRatio: `${page.width} / ${page.height}` } : undefined;
   return <div
     data-reader-page={page.pageNumber}
     className="relative w-full bg-[#16161a] rounded-lg overflow-hidden"
-    style={failed ? { minHeight: '420px' } : undefined}
+    style={failed ? { minHeight: '420px' } : placeholder}
   >
     {failed ? <div className="flex min-h-[420px] flex-col items-center justify-center gap-3 p-6 text-center border border-gray-800/60 rounded-lg" role="alert">
       <p className="font-semibold text-gray-200">Không tải được ảnh trang {page.pageNumber}.</p>
@@ -20,7 +25,7 @@ function PageImage({ page, eager }: { page: ReaderPage; eager: boolean }) {
         </p>
       )}
       <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
-        <button className="rounded-lg bg-gray-700 hover:bg-gray-600 px-4 py-2 text-xs font-medium transition cursor-pointer" onClick={() => { setFailed(false); setAttempt(a => a + 1); }}>Thử lại ảnh</button>
+        <button className="rounded-lg bg-gray-700 hover:bg-gray-600 px-4 py-2 text-xs font-medium transition cursor-pointer" onClick={() => { setFailed(false); setLoaded(false); setAttempt(a => a + 1); }}>Thử lại ảnh</button>
         <a href={page.imageUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-purple-600/20 border border-purple-500/40 hover:bg-purple-600/30 text-purple-300 px-4 py-2 text-xs font-medium transition">
           Mở link ảnh gốc ↗
         </a>
@@ -33,6 +38,7 @@ function PageImage({ page, eager }: { page: ReaderPage; eager: boolean }) {
         alt={'Trang ' + page.pageNumber}
         loading={eager ? 'eager' : 'lazy'}
         referrerPolicy="no-referrer"
+        onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}
         className="mx-auto block h-auto w-full object-contain"
       />

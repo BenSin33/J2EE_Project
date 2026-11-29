@@ -36,6 +36,8 @@ export function DemoProgressReader({ chapter, demo = true, prevChapter = null, n
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const active = useRef(true);
   const prefetched = useRef<string | null>(null);
+  // Last position the server confirmed; anything newer is flushed when the reader is left.
+  const lastConfirmed = useRef<{ chapterId: string; lastPage: number } | null>(null);
 
   useEffect(() => {
     if (!autoScroll) return;
@@ -56,6 +58,7 @@ export function DemoProgressReader({ chapter, demo = true, prevChapter = null, n
       latest.current = page;
       setCanSave(true); setNeedsRetry(false); setNeedsLogin(false);
       setCurrent(page); setInitial(page); setSaved(progress);
+      lastConfirmed.current = progress ? { chapterId: progress.chapterId, lastPage: progress.lastPage } : null;
       setStatus(progress?.chapterId === chapter.chapterId && page > 1 ? 'Đã khôi phục vị trí đọc.' : 'Tiến độ sẽ được lưu tự động.');
     }).catch(err => {
       if (controller.signal.aborted) return;
@@ -81,12 +84,27 @@ export function DemoProgressReader({ chapter, demo = true, prevChapter = null, n
         setStatus('Đang lưu…');
         try {
           const progress = await (demo ? saveDemoProgress : saveReadingProgress)(chapter.mangaId, chapter.chapterId, current);
+          lastConfirmed.current = { chapterId: chapter.chapterId, lastPage: current };
           if (active.current && latest.current === current) { setSaved(progress); setNeedsRetry(false); setStatus('Đã lưu tiến độ.'); }
         } catch { if (active.current && latest.current === current) { setNeedsRetry(true); setStatus('Lưu thất bại. Bấm thử lại hoặc tiếp tục đọc.'); } }
       });
     }, 800);
     return () => clearTimeout(timer);
   }, [chapter, current, initial, saved, saveAttempt, demo, canSave]);
+
+  // Saving is debounced and each request can take seconds, so closing the tab or switching chapter
+  // right after turning a page would lose it. Flush the latest page with a keepalive request instead.
+  useEffect(() => {
+    if (!canSave) return;
+    const flush = () => {
+      // An in-flight normal request is cancelled when the page unloads, so resend unless confirmed.
+      const confirmed = lastConfirmed.current;
+      if (confirmed?.chapterId === chapter.chapterId && confirmed.lastPage === latest.current) return;
+      (demo ? saveDemoProgress : saveReadingProgress)(chapter.mangaId, chapter.chapterId, latest.current, true).catch(() => undefined);
+    };
+    window.addEventListener('pagehide', flush);
+    return () => { window.removeEventListener('pagehide', flush); flush(); };
+  }, [canSave, chapter, demo]);
 
   // Once the reader is ~70% through, preload the next chapter's first pages.
   useEffect(() => {

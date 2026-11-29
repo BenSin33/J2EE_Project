@@ -54,9 +54,9 @@ export async function getDemoProgress(mangaId: string, signal?: AbortSignal): Pr
   const text = await res.text();
   return text ? JSON.parse(text) : null;
 }
-export async function saveDemoProgress(mangaId: string, chapterId: string, lastPage: number): Promise<import('@/types/reader').ReadingProgress> {
+export async function saveDemoProgress(mangaId: string, chapterId: string, lastPage: number, keepalive = false): Promise<import('@/types/reader').ReadingProgress> {
   const res = await fetch(API_BASE_URL + '/reader-demo/progress/' + encodeURIComponent(mangaId), {
-    method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+    method: 'PUT', credentials: 'include', keepalive, headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chapterId, lastPage }),
   });
   if (!res.ok) throw new Error('Chưa lưu được vị trí đọc.');
@@ -83,8 +83,9 @@ async function readerAccountRequest(path: string, options: RequestInit = {}) {
 export async function getReadingProgress(mangaId: string, signal?: AbortSignal): Promise<import('@/types/reader').HistoryEntry | null> {
   return readerAccountRequest('reading-progress/' + encodeURIComponent(mangaId), { signal });
 }
-export async function saveReadingProgress(mangaId: string, chapterId: string, lastPage: number): Promise<import('@/types/reader').HistoryEntry> {
-  return readerAccountRequest('reading-progress/' + encodeURIComponent(mangaId), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chapterId, lastPage }) });
+/** keepalive lets the request finish even if the page is being closed or navigated away from. */
+export async function saveReadingProgress(mangaId: string, chapterId: string, lastPage: number, keepalive = false): Promise<import('@/types/reader').HistoryEntry> {
+  return readerAccountRequest('reading-progress/' + encodeURIComponent(mangaId), { method: 'PUT', keepalive, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chapterId, lastPage }) });
 }
 export async function getReadingHistory(page = 0, signal?: AbortSignal): Promise<import('@/types/reader').ReadingHistory> {
   return readerAccountRequest('reading-history?page=' + page + '&size=20', { signal });
