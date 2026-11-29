@@ -1,188 +1,154 @@
-# Dự án đọc truyện Manga
+# MangaHub — Hệ thống đọc truyện tranh trực tuyến đa nguồn
 
-Dự án môn J2EE sử dụng Next.js cho frontend, Spring Boot cho backend và PostgreSQL trên Supabase. Đăng nhập do backend quản lý; quyền Uploader thuộc từng nhóm dịch, tách biệt với vai trò hệ thống theo đặc tả v1.2.
+Đồ án cuối kỳ môn J2EE. MangaHub cho phép đọc truyện từ hai nguồn — truyện do nhóm dịch tự đăng (lưu ảnh trên Cloudinary) và truyện nhập từ MangaDex — kèm theo dõi tiến độ đọc, tủ sách, đánh giá, bình luận, thông báo chương mới, nạp Xu qua VNPay và trang quản trị.
 
-## 1. Cấu trúc dự án
+- **Backend:** 5 microservice Spring Boot 4.1.1 + Spring Cloud 2025.1.2 (Eureka, API Gateway, OpenFeign), Java 21, đóng gói bằng Docker Compose.
+- **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Zustand.
+- **Database:** PostgreSQL trên Supabase (dùng chung cho cả nhóm).
 
-- `manga-backend-services/`: ứng dụng Spring Boot, Maven Wrapper, entity, DTO và API.
-- `manga-frontend-services/`: ứng dụng Next.js App Router, TypeScript và Tailwind CSS.
-- `Database/project_database_v2.sql`: schema tham chiếu PostgreSQL (file có cảnh báo không chạy toàn bộ).
-- `Database/migrations/`: các migration bổ sung cho database hiện có.
-- `docs/`: tài liệu dự án.
+## 1. Kiến trúc
+
+```text
+Trình duyệt ──► Next.js :3000 ──► API Gateway :8080 ──┬─► manga-core-service :8081 ──► Supabase PostgreSQL
+                                        │              ├─► payment-service :8082   (VNPay Sandbox)
+                                        │              └─► notification-mail-service :8083 (Gmail SMTP)
+                                        └── Eureka discovery-server :8761 (các service tự đăng ký)
+```
+
+| Service | Thư mục | Cổng | Vai trò |
+| --- | --- | --- | --- |
+| Discovery Server | `discovery-server/` | 8761 | Eureka — đăng ký và tìm kiếm service |
+| API Gateway | `api-gateway/` | 8080 | Cổng vào duy nhất của frontend, định tuyến theo đường dẫn |
+| Manga Core | `manga-backend-services/` | 8081 | Xác thực JWT / Google OAuth2, truyện, chương, Reader, tiến độ đọc, bookmark, bình luận, đánh giá, Uploader, Crawler MangaDex, quản trị |
+| Payment | `payment-service/` | 8082 | Nạp Xu / VIP qua VNPay Sandbox (HMAC-SHA512) |
+| Notification & Mail | `notification-mail-service/` | 8083 | Hộp thông báo chương mới, email OTP / chào mừng / biên lai |
+
+Gateway định tuyến: `/api/payment/**`, `/api/v1/payment/**` → Payment; `/api/v1/me/notifications/**` → Notification; còn lại (`/api/auth/**`, `/api/v1/**`, Swagger) → Core.
+
+Chi tiết: [docs/KIEN_TRUC_MICROSERVICE_5_SERVICES.md](docs/KIEN_TRUC_MICROSERVICE_5_SERVICES.md).
+
+### Cấu trúc thư mục
+
+| Thư mục | Nội dung |
+| --- | --- |
+| `discovery-server/`, `api-gateway/`, `manga-backend-services/`, `payment-service/`, `notification-mail-service/` | Mã nguồn 5 microservice (mỗi service có Dockerfile và Maven Wrapper) |
+| `manga-frontend-services/` | Ứng dụng Next.js — xem [README frontend](manga-frontend-services/README.md) |
+| `Database/` | `project_database_v2.sql` (schema tham chiếu) và `migrations/` |
+| `docs/` | Đặc tả, báo cáo, kịch bản kiểm thử và tài liệu từng chức năng |
+| `docker-compose.yml` | Khởi chạy toàn bộ backend |
 
 ## 2. Yêu cầu môi trường
 
-| Công cụ | Yêu cầu |
+| Công cụ | Phiên bản |
 | --- | --- |
-| Java JDK | 21, theo cấu hình trong pom.xml |
-| Node.js | Từ 20.9 trở lên cho Next.js 16 |
-| npm | Đi kèm Node.js; dùng package-lock.json của dự án |
-| Database | Supabase PostgreSQL có thông tin kết nối hợp lệ |
-| Mạng | Cần khi tải dependency và kết nối Supabase; ảnh ngoài cần nguồn ảnh hoạt động |
+| Docker Desktop | Có Docker Compose v2; dành khoảng 2 GB RAM cho 5 container |
+| Node.js | 20.9 trở lên (npm đi kèm) |
+| JDK | 21 — chỉ cần khi chạy test hoặc build backend ngoài Docker |
+| Mạng | Kết nối được Supabase, MangaDex, Cloudinary, VNPay Sandbox |
 
-Không cần cài Maven riêng vì backend có Maven Wrapper. Next.js 16.3.5, React 19.2.8 và Spring Boot 4.1.1 là các phiên bản đang khai báo trong repository.
+> ⚠️ **Tắt VPN** (ví dụ Proton VPN) khi chạy. Supabase thường cắt kết nối PostgreSQL đến từ IP VPN, khiến core service khởi động lại liên tục với lỗi `PSQLException: The connection attempt failed`.
 
-Nguồn yêu cầu Node.js: [Tài liệu Next.js 16](https://nextjs.org/docs/app/guides/upgrading/version-16).
+## 3. Chạy nhanh
 
-Kiểm tra trong PowerShell:
-
-```powershell
-java -version
-javac -version
-node --version
-npm.cmd --version
-```
-
-Nếu Maven không tìm thấy Java, đặt JAVA_HOME tới thư mục JDK 21 và thêm thư mục bin của JDK vào PATH, sau đó mở lại terminal.
-
-## 3. Chuẩn bị database
-
-1. Mở project Supabase của nhóm, lấy thông tin kết nối PostgreSQL ở mục Connect.
-2. Dùng database của nhóm đã được khởi tạo, hoặc tạo database/project riêng để phát triển.
-3. Với database mới chưa có các bảng, dùng script khởi tạo thực thi đã được nhóm kiểm tra. File `Database/project_database_v2.sql` hiện có là schema tham chiếu, không chạy toàn bộ vì thứ tự bảng và constraint có thể chưa hợp lệ.
-4. Nếu database đã có các bảng này, không chạy lại toàn bộ script: phần CREATE TABLE không có IF NOT EXISTS. Dùng migration được nhóm thống nhất để cập nhật schema.
-
-Script chỉ tạo schema, không thêm truyện hoặc chương mẫu. Backend cấu hình `spring.jpa.hibernate.ddl-auto=none`, nên không tự tạo bảng khi khởi động.
-
-Lấy host, port, database và username đúng từ Supabase; username của pooler có thể chứa mã project. Mật khẩu cần dùng là mật khẩu database, không phải anon key hay service role key. Chuỗi JDBC có dạng:
-
-```text
-jdbc:postgresql://<HOST>:<PORT>/<DATABASE>?sslmode=require
-```
-
-Backend kết nối PostgreSQL trực tiếp qua JDBC; frontend hiện chưa cần Supabase key để chạy giao diện mẫu.
-
-## 4. Chạy backend
-
-Mở terminal PowerShell thứ nhất. Các lệnh sau bắt đầu từ thư mục gốc repository:
+**Bước 1 — Backend** (PowerShell tại thư mục gốc, cần Docker Desktop đang chạy):
 
 ```powershell
-Set-Location .\manga-backend-services
-$env:SPRING_DATASOURCE_URL = 'jdbc:postgresql://<HOST>:<PORT>/<DATABASE>?sslmode=require'
-$env:SPRING_DATASOURCE_USERNAME = '<DATABASE_USERNAME>'
-$dbCredential = Get-Credential -UserName $env:SPRING_DATASOURCE_USERNAME -Message 'Nhập mật khẩu database Supabase'
-$env:SPRING_DATASOURCE_PASSWORD = $dbCredential.GetNetworkCredential().Password
-.\mvnw.cmd spring-boot:run
+docker compose up --build -d     # lần đầu build mất vài phút
+docker compose ps                # chờ 5 container chuyển sang (healthy)
 ```
 
-Thay các placeholder bằng thông tin database thực tế. Get-Credential mở hộp nhập mật khẩu để không ghi mật khẩu trực tiếp vào lệnh. Các biến môi trường chỉ áp dụng trong terminal hiện tại và ghi đè cấu hình datasource trong application.properties. Spring Boot không tự đọc file .env.
-
-Cổng backend mặc định: **8080**. Khởi động thành công khi log có dòng Started MangaBackendServicesApplication và không có lỗi kết nối database.
-
-Kiểm tra API trong terminal khác:
+**Bước 2 — Frontend** (cửa sổ PowerShell thứ hai):
 
 ```powershell
-Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/mangas'
-```
-
-Database chưa có truyện có thể trả danh sách rỗng. API chi tiết dùng UUID nội bộ của bảng mangas:
-
-```text
-GET http://localhost:8080/api/v1/mangas/<MANGA_UUID>
-```
-
-Swagger ở `http://localhost:8080/swagger-ui/index.html`. Backend đã cập nhật springdoc-openapi lên 3.1.1 cho Spring Boot 4 theo [hướng dẫn springdoc](https://springdoc.org/getting-started.html).
-
-Cấu hình SecurityConfig hiện cho phép truy cập /api/v1/** mà không xác thực. Đây là trạng thái phát triển hiện tại; các luồng tài khoản và quyền tương tác chưa được bảo vệ đầy đủ.
-
-## 5. Chạy frontend
-
-Mở terminal PowerShell thứ hai từ thư mục gốc repository:
-
-```powershell
-Set-Location .\manga-frontend-services
-npm.cmd ci
-Set-Content -LiteralPath .env.local -Value 'NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1' -Encoding utf8
+cd manga-frontend-services
+npm.cmd ci                       # lần đầu, hoặc khi package-lock.json thay đổi
 npm.cmd run dev
 ```
 
-Chỉ chạy lệnh Set-Content khi chưa có .env.local hoặc muốn tạo lại file; nếu đã có các biến khác, sửa/thêm NEXT_PUBLIC_API_URL trong file để giữ cấu hình hiện có. Đây cũng là URL mặc định của lib/api.ts.
+Mở **http://localhost:3000** và đăng nhập tài khoản quản trị demo **`admin3` / `123456`** (backend tự tạo khi khởi động), hoặc đăng ký tài khoản mới.
 
-Mở **http://localhost:3000**. Các trang có thể xem giao diện mẫu:
+> Lần đầu chạy `npm run dev`, Next.js có thể dừng lại để in cảnh báo bảo mật về phiên bản Next.js đang dùng. Chạy lại lệnh là tiếp tục bình thường.
 
-- Trang chủ: `http://localhost:3000`.
-- Chi tiết truyện: `http://localhost:3000/manga/demo`.
-- Reader: `http://localhost:3000/chapter/c1`.
+**Dừng hệ thống:** `Ctrl + C` ở cửa sổ Next.js, sau đó `docker compose down`.
 
-Các trang chi tiết và Reader hiện dùng dữ liệu mock. Reader dùng hash và tên ảnh giả nên ảnh chương có thể không tải được; chạy server thành công chưa đồng nghĩa đã đọc được chương thực tế. Các trang động cũng đang đọc params trực tiếp theo kiểu cũ; nếu Next.js 16 báo lỗi Promise params, cần cập nhật trang theo API của phiên bản hiện tại.
+### Địa chỉ hữu ích
 
-Nếu cổng 3000 bận, Next.js có thể chọn cổng khác; xem địa chỉ trong terminal. Backend hiện chỉ khai báo CORS cho http://localhost:3000, nên cần điều chỉnh CORS nếu gọi API từ trình duyệt ở cổng khác.
+| Địa chỉ | Nội dung |
+| --- | --- |
+| http://localhost:3000 | Giao diện người dùng |
+| http://localhost:8761 | Eureka Dashboard (4 service phải ở trạng thái `UP`) |
+| http://localhost:8080/swagger-ui/index.html | Tài liệu API (OpenAPI) qua Gateway |
+| http://localhost:8081/actuator/health | Health check core service (tương tự cho 8082, 8083) |
 
-Không đưa mật khẩu database hoặc service role key vào biến NEXT_PUBLIC_* vì các biến này có thể được đưa vào mã frontend.
+### Biến môi trường (tùy chọn)
 
-## 6. Trạng thái tích hợp API hiện tại
+Mặc định hệ thống chạy được ngay. Muốn gửi email thật, đăng nhập Google hoặc đổi cấu hình VNPay:
 
-| Chức năng | Backend đã có | Frontend lib/api.ts đang gọi |
+- **Backend:** sao chép `.env.docker.example` thành `.env` ở thư mục gốc và điền `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` (App Password Gmail), `GOOGLE_CLIENT_ID`, `VNPAY_*`. Bật `NOTIFICATIONS_WORKER_ENABLED=true` để gửi thông báo chương mới.
+- **Frontend:** tạo `manga-frontend-services/.env.local` nếu cần — `NEXT_PUBLIC_API_URL` (mặc định `http://localhost:8080/api/v1`) và `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
+
+Không commit file `.env` / `.env.local`, và không đặt mật khẩu hay secret vào biến `NEXT_PUBLIC_*` vì chúng bị đưa vào mã chạy trên trình duyệt.
+
+## 4. Chức năng theo vai trò
+
+| Vai trò | Chức năng chính | Trang |
 | --- | --- | --- |
-| Danh sách truyện | GET /api/v1/mangas | GET /api/v1/manga?page=...&limit=... |
-| Chi tiết truyện | GET /api/v1/mangas/{id} | GET /api/v1/manga/{id} |
-| Danh sách chương | Chưa có endpoint trong controller hiện tại | GET /api/v1/manga/{id}/chapters |
-| Đọc chương | Chưa có endpoint trong controller hiện tại | GET /api/v1/chapter/{id} |
+| **Khách** | Trang chủ (Hero, Truyện mới cập nhật, Top Trending), tìm kiếm / lọc thể loại, xem chi tiết truyện, đọc chương, xem bình luận và điểm đánh giá | `/`, `/manga/[id]`, `/chapter/[chapterId]` |
+| **Độc giả** (`ROLE_USER`) | Đăng ký / đăng nhập / Google OAuth2 / quên mật khẩu bằng OTP; tự lưu và khôi phục tiến độ đọc, nút *Đọc tiếp*; lịch sử đọc; tủ sách theo dõi; đánh giá 1–5 sao; bình luận, trả lời, gắn nhãn spoiler; thông báo chương mới; nạp Xu / VIP qua VNPay | `/history`, `/library`, `/notifications`, `/payment` |
+| **Nhóm dịch / Uploader** (mọi tài khoản đã đăng nhập) | Quản lý truyện của mình, tải ảnh bìa, đăng chương (ảnh lẻ hoặc `.zip`, tự chuyển WebP khi lưu lên Cloudinary), nhập truyện và đồng bộ chương từ MangaDex; truyện mới chờ Moderator duyệt | `/uploader/**` |
+| **Kiểm duyệt viên** (`ROLE_MODERATOR`) | Thống kê tổng quan, duyệt truyện, xử lý báo cáo chương lỗi, khóa / tắt tiếng người dùng, quản lý thể loại | `/admin/**` |
+| **Quản trị viên** (`ROLE_ADMIN`) | Toàn quyền của Moderator + phân quyền người dùng, xóa truyện, cấu hình giao diện, giám sát hạ tầng, Crawler MangaDex | `/admin/**`, `/crawler` |
 
-Đổi NEXT_PUBLIC_API_URL không giải quyết khác biệt manga/mangas. Cần thống nhất đường dẫn, response và phân trang trước khi ghép dữ liệu thật. API danh sách hiện trả List<Manga>, chưa xử lý page/limit.
+**Trình đọc truyện:** chế độ cuộn dọc hoặc từng trang, chỉnh độ rộng trang, chuyển chương bằng nút / ô chọn / phím `←` `→`, thanh tiến độ, tải trước chương kế tiếp. Cài đặt đọc lưu trên trình duyệt; tiến độ đọc lưu theo tài khoản.
 
-Đã có API UC09 và Bookmark yêu cầu xác thực, trang /history và /library. Cần nối xác thực với thành viên 1 và dữ liệu truyện/chương thật với thành viên 2 để thử luồng tài khoản. Trước khi dùng Bookmark, chạy Database/migrations/001_bookmark_notifications.sql; xem docs/bookmark-library.md. Đã có bình luận/trả lời/spoiler và sửa/xóa mềm; xem docs/comments.md và migration 002. Đã có API Rating và giao diện chọn sao; đã có API/giao diện thông báo và worker, cần nối vào luồng xuất bản của thành viên 2; xem docs/notifications.md.
+## 5. Kiểm thử và build
 
-## 7. Lệnh kiểm tra và build
-
-Backend, từ thư mục manga-backend-services:
+Backend (từng service có Maven Wrapper riêng; ví dụ với core service):
 
 ```powershell
-.\mvnw.cmd test
+cd manga-backend-services
+.\mvnw.cmd test               # cần kết nối được Supabase
 .\mvnw.cmd clean package
-java -jar .\target\manga-backend-services-0.0.1-SNAPSHOT.jar
 ```
 
-Test context hiện tại và chạy ứng dụng cần cấu hình database hợp lệ. Giữ các biến môi trường datasource trong terminal chạy lệnh. Dừng tiến trình chạy trước bằng Ctrl+C nếu cần dùng lại cổng 8080.
-
-Frontend, từ thư mục manga-frontend-services:
+Frontend:
 
 ```powershell
+cd manga-frontend-services
 npm.cmd run lint
 npm.cmd run build
-npm.cmd run start
 ```
 
-Chạy build thành công trước start. Lint và build là hai bước riêng. Dùng Ctrl+C để dừng server.
+Kịch bản kiểm thử end-to-end theo từng luồng: [docs/KICH_BAN_TEST_VA_HUONG_DAN_CHAY.md](docs/KICH_BAN_TEST_VA_HUONG_DAN_CHAY.md).
 
-## 8. Lỗi thường gặp
+## 6. Database
 
-| Hiện tượng | Cách kiểm tra |
+Hệ thống dùng database Supabase chung của nhóm, đã có sẵn schema và dữ liệu. Thông tin kết nối khai báo trong `application.properties` của từng service.
+
+Khi dựng database mới: `Database/project_database_v2.sql` chỉ là **schema tham chiếu** (không chạy toàn bộ được vì thứ tự constraint); chạy các file trong `Database/migrations/` theo thứ tự số. Backend đặt `spring.jpa.hibernate.ddl-auto=none` nên không tự tạo bảng.
+
+## 7. Lỗi thường gặp
+
+| Hiện tượng | Cách xử lý |
 | --- | --- |
-| npm.ps1 bị PowerShell chặn | Dùng npm.cmd như các lệnh trong tài liệu |
-| JAVA_HOME sai hoặc invalid target release: 21 | Kiểm tra JDK 21, JAVA_HOME và javac -version |
-| Maven không tải được dependency | Kiểm tra mạng, proxy và khả năng truy cập Maven Central; đối chiếu version khai báo, không tự đổi version ngẫu nhiên |
-| Database authentication failed | Kiểm tra database password và username lấy từ Supabase Connect |
-| Database timeout / unknown host | Kiểm tra host, port, trạng thái project và đường kết nối; dùng pooler phù hợp nếu mạng không hỗ trợ direct connection |
-| relation does not exist | Schema chưa được khởi tạo hoặc đang kết nối sai database/schema |
-| API trả 404 | Dùng đúng /api/v1/mangas; API chapter và tương tác chưa được triển khai |
-| Swagger lỗi class hoặc method | Kiểm tra cặp Spring Boot 4 và springdoc 3.x |
-| Reader không hiển thị ảnh | Dữ liệu Reader hiện là mock; kiểm tra URL ảnh/hash, không chỉ cổng server |
-| params là Promise | Cập nhật các trang động theo API params của Next.js 16 |
-| CORS khi gọi API trên trình duyệt | Kiểm tra frontend chạy đúng http://localhost:3000 hoặc cập nhật origin backend |
+| `docker compose` báo `cannot find ... dockerDesktopLinuxEngine` | Docker Desktop chưa chạy — mở Docker Desktop rồi chạy lại |
+| Core service `unhealthy` / khởi động lại liên tục, log có `PSQLException` hoặc `Read timed out` | Tắt VPN, kiểm tra mạng tới Supabase, rồi `docker compose restart manga-core-service payment-service notification-mail-service` |
+| Gateway trả `503` | Service đích chưa đăng ký với Eureka — chờ thêm hoặc xem http://localhost:8761 |
+| Xem log một service | `docker compose logs --tail=80 manga-core-service` |
+| PowerShell chặn `npm.ps1` | Dùng `npm.cmd` như trong tài liệu |
+| `npm run dev` dừng với cảnh báo bảo mật Next.js | Chạy lại lệnh |
+| Ảnh chương MangaDex không hiển thị | Ảnh đi qua proxy của backend; dùng nút *Thử lại ảnh* hoặc kiểm tra kết nối tới MangaDex |
+| Lỗi CORS trên trình duyệt | Frontend phải chạy đúng `http://localhost:3000` |
 
-## 9. Phần việc thành viên 3
+## 8. Tài liệu
 
-Ưu tiên: API danh sách trang chương và Reader → tiến độ/lịch sử đọc → bookmark → bình luận/rating → thông báo chương LOCAL lần đầu xuất bản. Phối hợp thành viên 1 về người dùng đăng nhập, thành viên 2 về truyện/chương và sự kiện xuất bản, thành viên 4 về nội dung bị ẩn và kiểm duyệt.
-
-Lộ trình chức năng không phản ánh toàn bộ tính năng đã hoàn thành trong repository. Tài liệu này mô tả cấu hình và giới hạn hiện có; cần chạy kiểm tra sau khi nhóm giải quyết các điểm tích hợp nêu trên.
-
-## Cập nhật môi trường ngày 11 10 2026
-
-Frontend đã đồng bộ eslint-config-next 16.4.0 với Next.js hiện tại. Chạy npm.cmd ci sau khi lấy code mới. Backend dùng springdoc 3.1.1; Maven Wrapper và 2 test Reader đã được kiểm tra thành công. API Reader demo cần READER_DEMO_ENABLED=true; xem [mẫu bàn giao Reader](docs/reader-api-sample.md). Lỗi AccessDenied Maven trong phiên hỗ trợ trước là giới hạn sandbox, không cần xóa cache trên máy người dùng.
-
-## Bookmark và Tủ sách
-
-Mở http://localhost:3000/library. Xem [hướng dẫn Bookmark](docs/bookmark-library.md) và chạy [migration cờ thông báo](Database/migrations/001_bookmark_notifications.sql) trong Supabase SQL Editor trước khi gọi API với tài khoản đã đăng nhập. Migration mới chưa được tự chạy vào database nhóm. Trang chi tiết truyện có nút Theo dõi nhưng metadata vẫn đang dùng mock; cần UUID truyện thật để tạo bookmark.
-
-## Bình luận
-
-Đã ghép bình luận/trả lời vào trang truyện và Reader. Chạy [migration 002](Database/migrations/002_comments_soft_delete_and_mute.sql) trước khi dùng với dữ liệu thật; xem [API và hướng dẫn bình luận](docs/comments.md). Guest xem được nội dung công khai; tạo/sửa/xóa cần xác thực và không bị ban/mute theo quy tắc.
-
-## Rating
-
-Đã ghép Rating 1–5 sao vào trang truyện, bỏ điểm mẫu. Xem [API và hướng dẫn Rating](docs/rating.md). Dùng bảng manga_ratings hiện có, không cần migration mới nếu schema đúng. Tạo/cập nhật cần xác thực, xem điểm tổng hợp là công khai.
-
-## Thông báo chương mới
-
-Mở http://localhost:3000/notifications. Chạy [migration 003](Database/migrations/003_chapter_notifications.sql) sau migration 001, rồi bật `NOTIFICATIONS_WORKER_ENABLED=true` và khởi động lại backend. Xem [hướng dẫn tích hợp thông báo](docs/notifications.md) để thành viên 2 gọi service trong transaction xuất bản. Cần nối xác thực của thành viên 1 để dùng hộp thông báo cá nhân.
+| Tài liệu | Nội dung |
+| --- | --- |
+| [Dac_ta_chuc_nang_Manga_v1_2.docx](docs/Dac_ta_chuc_nang_Manga_v1_2.docx) | Đặc tả chức năng |
+| [BAO_CAO_TONG_HOP_DO_AN_CUOI_KY.md](docs/BAO_CAO_TONG_HOP_DO_AN_CUOI_KY.md) | Báo cáo tổng hợp đồ án |
+| [KIEN_TRUC_MICROSERVICE_5_SERVICES.md](docs/KIEN_TRUC_MICROSERVICE_5_SERVICES.md) | Kiến trúc microservice và Docker |
+| [KICH_BAN_TEST_VA_HUONG_DAN_CHAY.md](docs/KICH_BAN_TEST_VA_HUONG_DAN_CHAY.md) | Hướng dẫn chạy và kịch bản kiểm thử |
+| [BAO_CAO_TINH_NANG_1_3_5_OAUTH_VNPAY_EMAIL.md](docs/BAO_CAO_TINH_NANG_1_3_5_OAUTH_VNPAY_EMAIL.md) | Google OAuth2, VNPay, Spring Email |
+| [ENTITY_DTO_EXPLANATION.md](docs/ENTITY_DTO_EXPLANATION.md) | Giải thích entity và DTO |
+| [uc09-account-integration.md](docs/uc09-account-integration.md), [reader-api-sample.md](docs/reader-api-sample.md) | Reader và tiến độ đọc |
+| [bookmark-library.md](docs/bookmark-library.md), [comments.md](docs/comments.md), [rating.md](docs/rating.md), [notifications.md](docs/notifications.md) | Tủ sách, bình luận, đánh giá, thông báo |
