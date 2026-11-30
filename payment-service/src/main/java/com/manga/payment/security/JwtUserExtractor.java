@@ -41,16 +41,15 @@ public class JwtUserExtractor {
                     .getBody();
 
             String username = claims.getSubject();
-            String userIdClaim = claims.get("userId", String.class);
-            if (userIdClaim != null && !userIdClaim.isBlank()) {
-                return new AuthenticatedUser(UUID.fromString(userIdClaim), username);
-            }
             if (username == null || username.isBlank()) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Token không hợp lệ.");
             }
             CoreUserDto user = coreUserClient.getUserByUsername(username);
             if (user == null || user.id() == null) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Không tìm thấy tài khoản.");
+            }
+            if (Boolean.TRUE.equals(user.isBanned())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản đang bị khóa.");
             }
             return new AuthenticatedUser(user.id(), user.username());
         } catch (ExpiredJwtException e) {

@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { fetchTopTrending } from '@/lib/api'
+import { fetchTopTrending, MangaApiItem, resolveCoverUrl } from '@/lib/api'
 
 interface TrendingItem {
   id?: string
@@ -136,7 +136,7 @@ export default function TopTrending() {
   useEffect(() => {
     let isMounted = true
     fetchTopTrending()
-      .then((data: any[]) => {
+      .then((data: MangaApiItem[]) => {
         if (isMounted && Array.isArray(data) && data.length > 0) {
           const mapped: TrendingItem[] = data.map((item, index) => {
             const origin = item.originType ? item.originType.toUpperCase() : 'MANGA'
@@ -145,7 +145,11 @@ export default function TopTrending() {
               id: item.id,
               rank: index + 1,
               title: item.title,
-              cover: item.coverImageUrl || 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=220&h=310&fit=crop&auto=format',
+              cover: resolveCoverUrl(
+                item.coverImageUrl,
+                item.id,
+                'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=220&h=310&fit=crop&auto=format'
+              ),
               genre: `${origin} · ${status}`,
               bookmarks: formatViews(item.bookmarksCount || item.viewsCount || 0),
               rating: Number(item.ratingScore) > 0 ? Number(item.ratingScore).toFixed(1) : 4.9,
@@ -201,8 +205,8 @@ export default function TopTrending() {
         </div>
 
         <div className="flex items-center gap-2">
-          <a href="#" className="text-sm font-medium mr-2" style={{ color: '#8b5cf6', fontFamily: 'Inter,sans-serif' }}>
-            Full chart →
+          <a href="#recently-updated" className="text-sm font-medium mr-2" style={{ color: '#8b5cf6', fontFamily: 'Inter,sans-serif' }}>
+            Xem thêm →
           </a>
           {[{ dir: 'left', can: canLeft }, { dir: 'right', can: canRight }].map(({ dir, can }) => (
             <button

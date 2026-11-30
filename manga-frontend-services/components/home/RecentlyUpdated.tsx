@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { fetchRecentUpdates } from '@/lib/api'
+import { fetchMangaList, fetchRecentUpdates, MangaApiItem, resolveCoverUrl } from '@/lib/api'
 
 interface ChapterItem {
   id: string | number
@@ -151,57 +151,110 @@ function GroupBadge({ group }: { group: string }) {
   )
 }
 
-export default function RecentlyUpdated() {
+interface RecentlyUpdatedProps {
+  searchQuery?: string
+  selectedGenre?: string
+  onClearFilters?: () => void
+}
+
+function mapMangaToItem(item: MangaApiItem): ChapterItem {
+  return {
+    id: item.id,
+    cover: resolveCoverUrl(
+      item.coverImageUrl,
+      item.id,
+      'https://images.unsplash.com/photo-1614850523459-c2f4c699c52e?w=120&h=160&fit=crop&auto=format'
+    ),
+    title: item.title,
+    chapter: 'Đọc ngay',
+    group: item.mangadexId ? 'MangaDex' : 'Local',
+    time: formatRelativeTime(item.updatedAt || item.createdAt || undefined),
+    status: item.status === 'completed' ? 'Completed' : 'Ongoing',
+    views: formatViews(item.viewsCount || 0),
+  }
+}
+
+export default function RecentlyUpdated({
+  searchQuery = '',
+  selectedGenre = 'All',
+  onClearFilters,
+}: RecentlyUpdatedProps = {}) {
   const [view, setView] = useState<'grid' | 'list'>('list')
   const [chapters, setChapters] = useState<ChapterItem[]>([])
-  const [isLoading, setIsLoading] = useState(true)
+  const [loadedKey, setLoadedKey] = useState<string>('')
+  const [showAll, setShowAll] = useState(false)
+
+  const trimmedQuery = searchQuery.trim()
+  const activeTag = selectedGenre && selectedGenre !== 'All' ? selectedGenre : ''
+  const isFiltered = trimmedQuery.length > 0 || activeTag.length > 0
+  const requestKey = `${trimmedQuery}|${activeTag}`
+  const isLoading = loadedKey !== requestKey
 
   useEffect(() => {
     let isMounted = true
-    fetchRecentUpdates()
-      .then((data: any[]) => {
-        if (isMounted && Array.isArray(data) && data.length > 0) {
-          const mapped: ChapterItem[] = data.map((item) => ({
-            id: item.id,
-            cover: item.coverImageUrl || 'https://images.unsplash.com/photo-1614850523459-c2f4c699c52e?w=120&h=160&fit=crop&auto=format',
-            title: item.title,
-            chapter: 'Đọc ngay',
-            group: item.mangadexId ? 'MangaDex' : 'Local',
-            time: formatRelativeTime(item.updatedAt || item.createdAt),
-            status: item.status === 'completed' ? 'Completed' : 'Ongoing',
-            views: formatViews(item.viewsCount || 0),
-          }))
-          setChapters(mapped)
-        } else if (isMounted) {
+
+    const promise: Promise<MangaApiItem[]> = isFiltered
+      ? fetchMangaList(0, 30, trimmedQuery, activeTag).then((page) => page.content || [])
+      : fetchRecentUpdates()
+
+    promise
+      .then((data: MangaApiItem[]) => {
+        if (!isMounted) return
+        if (Array.isArray(data) && data.length > 0) {
+          setChapters(data.map(mapMangaToItem))
+        } else if (isFiltered) {
+          setChapters([])
+        } else {
           setChapters(MOCK_CHAPTERS)
         }
       })
       .catch((err) => {
-        console.warn('Backend /recent-updates API call failed:', err)
-        if (isMounted) setChapters(MOCK_CHAPTERS)
+        console.warn('Backend manga list API call failed:', err)
+        if (isMounted) setChapters(isFiltered ? [] : MOCK_CHAPTERS)
       })
       .finally(() => {
-        if (isMounted) setIsLoading(false)
+        if (isMounted) setLoadedKey(requestKey)
       })
 
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [isFiltered, trimmedQuery, activeTag, requestKey])
+
+  const displayedChapters = showAll || isFiltered ? chapters : chapters.slice(0, 10)
 
   return (
-    <section className="pb-12">
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
+    <section id="recently-updated" className="pb-12 scroll-mt-20">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-2xl font-bold" style={{ fontFamily: 'Outfit,sans-serif', color: '#f0f0f4' }}>
-            Recently Updated
+            {isFiltered ? 'Kết quả lọc truyện' : 'Recently Updated'}
           </h2>
           <span
             className="text-xs px-2.5 py-1 rounded-full font-semibold"
             style={{ background: 'rgba(139,92,246,0.15)', color: '#a78bfa', fontFamily: 'JetBrains Mono,monospace' }}
           >
-            LIVE
+            {isFiltered ? `${chapters.length} truyện` : 'LIVE'}
           </span>
+          {trimmedQuery && (
+            <span className="text-xs px-2.5 py-1 rounded-full bg-white/5 text-gray-300 border border-white/10">
+              Từ khóa: &ldquo;{trimmedQuery}&rdquo;
+            </span>
+          )}
+          {activeTag && (
+            <span className="text-xs px-2.5 py-1 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30">
+              Thể loại: {activeTag}
+            </span>
+          )}
+          {isFiltered && onClearFilters && (
+            <button
+              type="button"
+              onClick={onClearFilters}
+              className="text-xs px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-300 border border-rose-500/30 hover:bg-rose-500/20 transition cursor-pointer"
+            >
+              Xóa bộ lọc
+            </button>
+          )}
           {isLoading && (
             <span className="text-xs px-2 py-0.5 rounded animate-pulse" style={{ background: 'rgba(139,92,246,0.15)', color: '#a78bfa' }}>
               Loading...
@@ -240,15 +293,38 @@ export default function RecentlyUpdated() {
             ))}
           </div>
 
-          <a href="#" className="text-sm font-medium" style={{ color: '#8b5cf6', fontFamily: 'Inter,sans-serif' }}>
-            See all →
-          </a>
+          {!isFiltered && chapters.length > 10 && (
+            <button
+              type="button"
+              onClick={() => setShowAll(prev => !prev)}
+              className="text-sm font-medium cursor-pointer hover:underline"
+              style={{ color: '#8b5cf6', fontFamily: 'Inter,sans-serif' }}
+            >
+              {showAll ? 'Thu gọn' : `Xem tất cả (${chapters.length}) →`}
+            </button>
+          )}
         </div>
       </div>
 
-      {view === 'list' ? (
+      {!isLoading && displayedChapters.length === 0 ? (
+        <div className="rounded-2xl border border-white/10 bg-[#1a1a1e] p-10 text-center">
+          <p className="text-base font-semibold text-white mb-2">Không tìm thấy truyện phù hợp</p>
+          <p className="text-sm text-gray-400 mb-4">
+            Thử đổi từ khóa tìm kiếm hoặc chọn thể loại khác.
+          </p>
+          {onClearFilters && (
+            <button
+              type="button"
+              onClick={onClearFilters}
+              className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold transition cursor-pointer"
+            >
+              Xem tất cả truyện
+            </button>
+          )}
+        </div>
+      ) : view === 'list' ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          {chapters.map(ch => {
+          {displayedChapters.map(ch => {
             const cardContent = (
               <div
                 className="manga-card flex gap-4 rounded-xl p-3 cursor-pointer group"
@@ -325,7 +401,7 @@ export default function RecentlyUpdated() {
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-4 gap-4">
-          {chapters.map(ch => {
+          {displayedChapters.map(ch => {
             const cardContent = (
               <div className="manga-card cursor-pointer group">
                 <div className="relative rounded-xl overflow-hidden mb-3" style={{ aspectRatio: '3/4', background: '#26262e' }}>

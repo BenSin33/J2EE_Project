@@ -137,4 +137,40 @@ class AuthEmailServiceTests {
         verify(userRepository).save(user);
         verify(passwordResetTokenRepository).save(token);
     }
+
+    @Test
+    void testGoogleLoginRejectsBannedUser() {
+        User bannedUser = User.builder()
+                .id(UUID.randomUUID())
+                .username("banned_reader")
+                .email("banned@gmail.com")
+                .passwordHash("$2a$10$secretHashValue")
+                .role("ROLE_USER")
+                .isBanned(true)
+                .build();
+        when(userRepository.findByEmail("banned@gmail.com")).thenReturn(Optional.of(bannedUser));
+
+        assertThrows(
+                org.springframework.security.authentication.LockedException.class,
+                () -> authService.syncAndIssueGoogleAuth("banned@gmail.com", "Banned", null, "sub-123")
+        );
+        verify(jwtService, never()).generateToken(any(User.class));
+    }
+
+    @Test
+    void testUserJsonDoesNotExposePasswordHash() throws Exception {
+        User user = User.builder()
+                .id(UUID.randomUUID())
+                .username("safe_user")
+                .email("safe@example.com")
+                .passwordHash("$2a$10$mustNeverAppearInJson")
+                .role("ROLE_USER")
+                .build();
+
+        String json = objectMapper.writeValueAsString(user);
+
+        assertFalse(json.contains("passwordHash"), "JSON không được chứa passwordHash");
+        assertFalse(json.contains("mustNeverAppearInJson"), "JSON không được lộ hash mật khẩu");
+        assertFalse(json.contains("\"password\""), "JSON không được chứa trường password từ UserDetails");
+    }
 }

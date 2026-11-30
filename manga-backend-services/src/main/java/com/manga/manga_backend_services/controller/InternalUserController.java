@@ -22,7 +22,7 @@ public class InternalUserController {
 
     private final UserRepository userRepository;
 
-    public record CoreUserDto(UUID id, String username, String email, String role, Long coins, Boolean isVip) {}
+    public record CoreUserDto(UUID id, String username, String email, String role, Long coins, Boolean isVip, Boolean isBanned) {}
     public record CreditUserRequest(Long coinsAdded, Integer vipDays) {}
 
     @GetMapping("/by-username/{username}")
@@ -61,7 +61,8 @@ public class InternalUserController {
                 u.getEmail(),
                 u.getRole(),
                 u.getCoins() != null ? u.getCoins() : 0L,
-                u.getIsVip() != null ? u.getIsVip() : false
+                u.getIsVip() != null ? u.getIsVip() : false,
+                u.getIsBanned() != null ? u.getIsBanned() : false
         );
     }
 }

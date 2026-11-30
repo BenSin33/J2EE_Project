@@ -11,8 +11,12 @@ import {
 } from 'lucide-react';
 import { UserItem } from '@/types/admin';
 import { adminFetch } from '@/lib/adminApi';
+import { useAuthStore } from '@/store/authStore';
 
 export default function AdminUsersPage() {
+  const currentUser = useAuthStore((s) => s.user);
+  const callerRole = (currentUser?.role || '').toUpperCase();
+  const isAdmin = callerRole === 'ROLE_ADMIN' || callerRole === 'ADMIN';
   const [users, setUsers] = useState<UserItem[]>([]);
   const [userSearch, setUserSearch] = useState('');
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
@@ -68,6 +72,9 @@ export default function AdminUsersPage() {
       if (res.ok) {
         showToast(`Đã cập nhật quyền thành ${newRole}`);
         fetchUsers();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.message || 'Không có quyền cập nhật vai trò');
       }
     } catch {
       showToast('Lỗi khi cập nhật vai trò');
@@ -85,6 +92,9 @@ export default function AdminUsersPage() {
       if (res.ok) {
         showToast(nextBan ? 'Đã khóa tài khoản' : 'Đã mở khóa tài khoản');
         fetchUsers();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.message || 'Không có quyền khóa/mở khóa tài khoản');
       }
     } catch {
       showToast('Lỗi khi thay đổi trạng thái');
@@ -106,6 +116,9 @@ export default function AdminUsersPage() {
       if (res.ok) {
         showToast(nextMute ? 'Đã cấm bình luận (Mute 7 ngày)' : 'Đã gỡ cấm bình luận');
         fetchUsers();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.message || 'Không thể thay đổi trạng thái Mute');
       }
     } catch {
       showToast('Lỗi khi thay đổi trạng thái');
@@ -172,10 +185,16 @@ export default function AdminUsersPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-800/60">
-                {users.map((u) => (
+                {users.map((u) => {
+                  const isSelf = currentUser?.username?.toLowerCase() === u.username.toLowerCase();
+                  const targetIsAdmin = u.role?.toUpperCase() === 'ROLE_ADMIN' || u.role?.toUpperCase() === 'ADMIN';
+                  const canEditRole = isAdmin && !isSelf;
+                  const canBan = isAdmin && !isSelf;
+                  const canMute = !isSelf && (isAdmin || !targetIsAdmin);
+                  return (
                   <tr key={u.id} className="hover:bg-gray-800/30 transition">
                     <td className="px-4 py-3.5 font-semibold text-white">
-                      {u.username}
+                      {u.username} {isSelf && <span className="ml-1 text-[10px] text-purple-300">(Bạn)</span>}
                     </td>
 
                     <td className="px-4 py-3.5 text-gray-400 text-xs">
@@ -185,8 +204,10 @@ export default function AdminUsersPage() {
                     <td className="px-4 py-3.5">
                       <select
                         value={u.role}
+                        disabled={!canEditRole}
                         onChange={(e) => handleUpdateRole(u.id, e.target.value)}
-                        className="bg-gray-900 border border-gray-700 text-xs text-purple-300 font-semibold rounded-lg px-2.5 py-1 focus:outline-none focus:border-purple-500"
+                        title={canEditRole ? 'Đổi vai trò' : 'Chỉ ROLE_ADMIN mới được đổi vai trò người dùng khác'}
+                        className="bg-gray-900 border border-gray-700 text-xs text-purple-300 font-semibold rounded-lg px-2.5 py-1 focus:outline-none focus:border-purple-500 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <option value="ROLE_USER">ROLE_USER</option>
                         <option value="ROLE_MODERATOR">ROLE_MODERATOR</option>
@@ -213,8 +234,9 @@ export default function AdminUsersPage() {
 
                     <td className="px-4 py-3.5 text-right space-x-2">
                       <button
+                        disabled={!canMute}
                         onClick={() => handleToggleMute(u.id, u.isMuted)}
-                        className={`px-2.5 py-1 rounded text-xs font-medium border transition ${
+                        className={`px-2.5 py-1 rounded text-xs font-medium border transition disabled:opacity-40 disabled:cursor-not-allowed ${
                           u.isMuted
                             ? 'bg-amber-600/30 text-amber-200 border-amber-500/50'
                             : 'bg-gray-800 hover:bg-gray-700 text-gray-300 border-gray-700'
@@ -224,20 +246,24 @@ export default function AdminUsersPage() {
                         {u.isMuted ? 'Bỏ Mute' : 'Mute'}
                       </button>
 
-                      <button
-                        onClick={() => handleToggleBan(u.id, u.isBanned)}
-                        className={`px-2.5 py-1 rounded text-xs font-medium border transition ${
-                          u.isBanned
-                            ? 'bg-rose-600/30 text-rose-200 border-rose-500/50'
-                            : 'bg-rose-600/10 hover:bg-rose-600/20 text-rose-300 border-rose-500/30'
-                        }`}
-                      >
-                        {u.isBanned ? <Unlock className="w-3.5 h-3.5 inline mr-1" /> : <Lock className="w-3.5 h-3.5 inline mr-1" />}
-                        {u.isBanned ? 'Mở Ban' : 'Ban'}
-                      </button>
+                      {isAdmin && (
+                        <button
+                          disabled={!canBan}
+                          onClick={() => handleToggleBan(u.id, u.isBanned)}
+                          className={`px-2.5 py-1 rounded text-xs font-medium border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+                            u.isBanned
+                              ? 'bg-rose-600/30 text-rose-200 border-rose-500/50'
+                              : 'bg-rose-600/10 hover:bg-rose-600/20 text-rose-300 border-rose-500/30'
+                          }`}
+                        >
+                          {u.isBanned ? <Unlock className="w-3.5 h-3.5 inline mr-1" /> : <Lock className="w-3.5 h-3.5 inline mr-1" />}
+                          {u.isBanned ? 'Mở Ban' : 'Ban'}
+                        </button>
+                      )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

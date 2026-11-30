@@ -8,14 +8,18 @@ import com.manga.manga_backend_services.dto.request.ResetPasswordRequest;
 import com.manga.manga_backend_services.dto.response.AuthResponse;
 import com.manga.manga_backend_services.entity.User;
 import com.manga.manga_backend_services.service.AuthService;
+import com.manga.manga_backend_services.service.GoogleOAuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URI;
 import java.util.Map;
 
 @RestController
@@ -25,6 +29,7 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final GoogleOAuthService googleOAuthService;
 
     @PostMapping("/register")
     @Operation(summary = "Đăng ký tài khoản mới và gửi email chào mừng")
@@ -43,11 +48,44 @@ public class AuthController {
     }
 
     @PostMapping("/google")
-    @Operation(summary = "Đăng nhập bằng tài khoản Google (OAuth2)")
+    @Operation(summary = "Đăng nhập bằng tài khoản Google (ID Token / OAuth2)")
     public ResponseEntity<AuthResponse> loginWithGoogle(
             @RequestBody GoogleLoginRequest request
     ) {
         return ResponseEntity.ok(authService.loginWithGoogle(request));
+    }
+
+    @GetMapping("/google/status")
+    @Operation(summary = "Kiểm tra trạng thái cấu hình Google OAuth2 Redirect")
+    public ResponseEntity<Map<String, Object>> googleOAuthStatus() {
+        return ResponseEntity.ok(Map.of(
+                "configured", googleOAuthService.isConfigured(),
+                "redirectUri", googleOAuthService.getRedirectUri()
+        ));
+    }
+
+    @GetMapping("/google/authorize")
+    @Operation(summary = "Chuyển hướng người dùng sang trang xác thực Google OAuth 2.0 (accounts.google.com)")
+    public ResponseEntity<Void> googleAuthorize(
+            @RequestParam(value = "redirect", required = false, defaultValue = "/") String redirect
+    ) {
+        String targetUrl = googleOAuthService.buildAuthorizeRedirectUrl(redirect);
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .header(HttpHeaders.LOCATION, URI.create(targetUrl).toString())
+                .build();
+    }
+
+    @GetMapping("/google/callback")
+    @Operation(summary = "Tiếp nhận mã xác thực từ Google, cấp JWT và chuyển hướng về trang web ban đầu")
+    public ResponseEntity<Void> googleCallback(
+            @RequestParam(value = "code", required = false) String code,
+            @RequestParam(value = "state", required = false) String state,
+            @RequestParam(value = "error", required = false) String error
+    ) {
+        String targetUrl = googleOAuthService.handleCallback(code, state, error);
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .header(HttpHeaders.LOCATION, URI.create(targetUrl).toString())
+                .build();
     }
 
     @PostMapping("/forgot-password")

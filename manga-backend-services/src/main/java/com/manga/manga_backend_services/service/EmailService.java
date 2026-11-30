@@ -53,7 +53,7 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(fromAddress);
+            helper.setFrom(resolveFromAddress());
             helper.setTo(toEmail);
             helper.setSubject(subject);
             helper.setText(htmlContent, true);
@@ -65,9 +65,20 @@ public class EmailService {
         }
     }
 
+    private String resolveFromAddress() {
+        if (mailUsername != null && !mailUsername.isBlank()
+                && (fromAddress == null || fromAddress.isBlank()
+                || (fromAddress.contains("mangahub.j2ee@gmail.com")
+                && !"mangahub.j2ee@gmail.com".equalsIgnoreCase(mailUsername.trim())))) {
+            return "MangaHub <" + mailUsername.trim() + ">";
+        }
+        return fromAddress;
+    }
+
     /**
      * Gửi mã OTP xác nhận tài khoản hoặc quên mật khẩu
      */
+    @Async
     public void sendOtpEmail(String toEmail, String otpCode, String username) {
         if (remoteMailEnabled && notificationMailClient != null) {
             try {
@@ -122,6 +133,7 @@ public class EmailService {
     /**
      * Gửi email chào mừng khi đăng ký tài khoản thành công
      */
+    @Async
     public void sendWelcomeEmail(String toEmail, String username) {
         if (remoteMailEnabled && notificationMailClient != null) {
             try {
@@ -171,6 +183,7 @@ public class EmailService {
     /**
      * Gửi email biên lai nạp tiền VNPay thành công
      */
+    @Async
     public void sendPaymentReceiptEmail(String toEmail, String username, Long amount, Long coins, String txnRef) {
         String safeName = (username != null && !username.isBlank()) ? username : "Độc giả";
         String formattedAmount = NumberFormat.getCurrencyInstance(new Locale("vi", "VN")).format(amount != null ? amount : 0);

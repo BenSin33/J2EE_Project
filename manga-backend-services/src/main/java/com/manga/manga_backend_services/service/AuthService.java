@@ -118,6 +118,9 @@ public class AuthService {
                     )
             );
             log.info("Xác thực mật khẩu thành công cho user: {}", user.getUsername());
+        } catch (org.springframework.security.authentication.LockedException e) {
+            log.warn("Từ chối đăng nhập vì tài khoản '{}' đã bị khóa.", user.getUsername());
+            throw new RuntimeException("Tài khoản của bạn đã bị khóa bởi quản trị viên.");
         } catch (Exception e) {
             log.error("Lỗi đăng nhập: Sai mật khẩu đối với tài khoản '{}'. Chi tiết: {}", request.getUsernameOrEmail(), e.getMessage());
             throw new RuntimeException("Invalid credentials");
@@ -180,16 +183,33 @@ public class AuthService {
             throw new RuntimeException("Không tìm thấy thông tin email từ Google Token!");
         }
 
+        return syncAndIssueGoogleAuth(email, name, avatarUrl, googleSub);
+    }
+
+    /**
+     * Đồng bộ hồ sơ người dùng Google vào CSDL (tự tạo mới nếu chưa có, gửi email chào mừng) và cấp JWT Token.
+     * Dùng chung cho cả luồng OAuth2 Authorization Code Redirect và Google ID Token.
+     */
+    @Transactional
+    public AuthResponse syncAndIssueGoogleAuth(String email, String name, String avatarUrl, String googleSub) {
+        if (email == null || email.isBlank()) {
+            throw new RuntimeException("Không tìm thấy thông tin email từ tài khoản Google!");
+        }
+
         final String finalEmail = email.trim().toLowerCase();
         Optional<User> userOpt = userRepository.findByEmail(finalEmail);
 
         User user;
         if (userOpt.isPresent()) {
             user = userOpt.get();
-            if (user.getAvatarUrl() == null && avatarUrl != null) {
+            if (Boolean.TRUE.equals(user.getIsBanned())) {
+                log.warn("Từ chối đăng nhập Google vì tài khoản '{}' đã bị khóa.", user.getUsername());
+                throw new org.springframework.security.authentication.LockedException("Tài khoản của bạn đã bị khóa bởi quản trị viên.");
+            }
+            if (avatarUrl != null && !avatarUrl.isBlank() && (user.getAvatarUrl() == null || user.getAvatarUrl().isBlank())) {
                 user.setAvatarUrl(avatarUrl);
             }
-            if (googleSub != null && user.getProviderId() == null) {
+            if (googleSub != null && !googleSub.isBlank() && user.getProviderId() == null) {
                 user.setProviderId(googleSub);
             }
             userRepository.save(user);

@@ -631,6 +631,26 @@ public class MangaDexService {
         return new PageImageData(bytes, mediaType);
     }
 
+    /**
+     * Proxy ảnh bìa MangaDex qua Backend để trình duyệt hiển thị trực tiếp không bị ERR_BLOCKED_BY_ORB.
+     */
+    @Transactional(readOnly = true)
+    public PageImageData getMangaCoverImage(UUID mangaId) {
+        Manga manga = mangaRepository.findById(mangaId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Truyện không tồn tại"));
+        String coverUrl = manga.getCoverImageUrl();
+        if (coverUrl == null || coverUrl.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Truyện chưa có ảnh bìa");
+        }
+        byte[] bytes = downloadBytes(coverUrl);
+        MediaType mediaType = MediaType.IMAGE_JPEG;
+        String lower = coverUrl.toLowerCase();
+        if (lower.endsWith(".png")) mediaType = MediaType.IMAGE_PNG;
+        else if (lower.endsWith(".webp")) mediaType = MediaType.parseMediaType("image/webp");
+        else if (lower.endsWith(".gif")) mediaType = MediaType.IMAGE_GIF;
+        return new PageImageData(bytes, mediaType);
+    }
+
     // =====================================================================
     // Upload trang chương lên Cloudinary
     // =====================================================================

@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { Navbar } from '@/components/common/Navbar';
 import { Footer } from '@/components/common/Footer';
 import { Manga, Chapter } from '@/types/manga';
-import { fetchMangaById, fetchChaptersByMangaId } from '@/lib/api';
+import { fetchMangaById, fetchChaptersByMangaId, resolveCoverUrl } from '@/lib/api';
 import { contentRatingLabel, statusLabel } from '@/lib/mangaLabels';
 
 const DEFAULT_MOCK_MANGA: Manga = {
@@ -61,7 +61,11 @@ export default async function MangaDetailPage({ params }: { params: Promise<{ id
           description: remoteManga.description || 'Chưa có mô tả cho truyện này.',
           status: ((remoteManga.status || 'ONGOING').toUpperCase() as Manga['status']),
           contentRating: ((remoteManga.contentRating || 'SAFE').toUpperCase() as Manga['contentRating']),
-          coverArtUrl: remoteManga.coverImageUrl || remoteManga.coverUrl || remoteManga.coverArtUrl || DEFAULT_MOCK_MANGA.coverArtUrl,
+          coverArtUrl: resolveCoverUrl(
+            remoteManga.coverImageUrl || remoteManga.coverUrl || remoteManga.coverArtUrl,
+            remoteManga.id,
+            DEFAULT_MOCK_MANGA.coverArtUrl
+          ),
           tags: Array.isArray(remoteManga.tags) && remoteManga.tags.length > 0 ? remoteManga.tags : [{ id: '1', name: remoteManga.originType?.toUpperCase() || 'Manga' }],
           authors: Array.isArray(remoteManga.authors) ? remoteManga.authors : [],
           artists: remoteManga.artists || [],

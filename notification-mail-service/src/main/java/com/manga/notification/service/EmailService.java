@@ -43,7 +43,7 @@ public class EmailService {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            helper.setFrom(fromAddress);
+            helper.setFrom(resolveFromAddress());
             helper.setTo(toEmail);
             helper.setSubject(subject);
             helper.setText(htmlContent, true);
@@ -54,6 +54,17 @@ public class EmailService {
         }
     }
 
+    private String resolveFromAddress() {
+        if (mailUsername != null && !mailUsername.isBlank()
+                && (fromAddress == null || fromAddress.isBlank()
+                || (fromAddress.contains("mangahub.j2ee@gmail.com")
+                && !"mangahub.j2ee@gmail.com".equalsIgnoreCase(mailUsername.trim())))) {
+            return "MangaHub <" + mailUsername.trim() + ">";
+        }
+        return fromAddress;
+    }
+
+    @Async
     public void sendOtpEmail(String toEmail, String otpCode, String username) {
         String safeName = (username != null && !username.isBlank()) ? username : "Độc giả";
         String subject = "MangaHub - Mã xác thực OTP đặt lại mật khẩu: " + otpCode;
@@ -89,6 +100,7 @@ public class EmailService {
         sendHtmlEmail(toEmail, subject, html);
     }
 
+    @Async
     public void sendWelcomeEmail(String toEmail, String username) {
         String safeName = (username != null && !username.isBlank()) ? username : "Độc giả mới";
         String subject = "Chào mừng bạn đến với MangaHub!";
@@ -120,6 +132,7 @@ public class EmailService {
         sendHtmlEmail(toEmail, subject, html);
     }
 
+    @Async
     public void sendPaymentReceiptEmail(String toEmail, String username, Long amount, Long coins, String txnRef) {
         String safeName = (username != null && !username.isBlank()) ? username : "Độc giả";
         String formattedAmount = NumberFormat.getCurrencyInstance(Locale.of("vi", "VN")).format(amount != null ? amount : 0);

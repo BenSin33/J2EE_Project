@@ -36,14 +36,21 @@ public class MangaController {
         return ResponseEntity.ok(mangaService.getTopTrending());
     }
 
-    @Operation(summary = "Lấy danh sách truyện có phân trang và tìm kiếm theo tên")
+    @Operation(summary = "Lấy danh sách thể loại kèm số lượng truyện đã duyệt")
+    @GetMapping("/genres")
+    public ResponseEntity<List<java.util.Map<String, Object>>> getGenres() {
+        return ResponseEntity.ok(mangaService.getGenresWithCount());
+    }
+
+    @Operation(summary = "Lấy danh sách truyện có phân trang, tìm kiếm theo tên và lọc theo thể loại")
     @GetMapping
     public ResponseEntity<Page<MangaResponse>> getMangas(
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String tag,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int limit
     ) {
-        return ResponseEntity.ok(mangaService.getMangas(keyword, page, limit));
+        return ResponseEntity.ok(mangaService.getMangas(keyword, tag, page, limit));
     }
 
     @Operation(summary = "Lấy chi tiết truyện theo ID")
@@ -60,5 +67,15 @@ public class MangaController {
     @GetMapping("/{id}/chapters")
     public ResponseEntity<List<ChapterResponse>> getChaptersByMangaId(@PathVariable UUID id) {
         return ResponseEntity.ok(mangaDexService.getChaptersByMangaId(id));
+    }
+
+    @Operation(summary = "Proxy ảnh bìa truyện để tránh lỗi chặn hotlink/ORB từ nguồn ngoài")
+    @GetMapping("/{id}/cover")
+    public ResponseEntity<byte[]> getMangaCover(@PathVariable UUID id) {
+        MangaDexService.PageImageData imageData = mangaDexService.getMangaCoverImage(id);
+        return ResponseEntity.ok()
+                .contentType(imageData.contentType())
+                .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
+                .body(imageData.bytes());
     }
 }

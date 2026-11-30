@@ -65,7 +65,7 @@ public class PaymentDtos {
         private OffsetDateTime createdAt;
     }
 
-    public record CoreUserDto(UUID id, String username, String email, String role, Long coins, Boolean isVip) {}
+    public record CoreUserDto(UUID id, String username, String email, String role, Long coins, Boolean isVip, Boolean isBanned) {}
     public record CreditUserRequest(Long coinsAdded, Integer vipDays) {}
     public record PaymentReceiptMailRequest(String email, String username, Long amount, Long coins, String txnRef) {}
 }

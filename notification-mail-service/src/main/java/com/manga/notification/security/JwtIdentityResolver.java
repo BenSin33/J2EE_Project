@@ -42,7 +42,15 @@ public class JwtIdentityResolver {
 
             String userIdClaim = claims.get("userId", String.class);
             if (userIdClaim != null && !userIdClaim.isBlank()) {
-                return UUID.fromString(userIdClaim);
+                UUID parsedId = UUID.fromString(userIdClaim);
+                var rows = db.queryForList("select id, is_banned from users where id = :id", Map.of("id", parsedId));
+                if (rows.isEmpty()) {
+                    throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Không tìm thấy người dùng.");
+                }
+                if (Boolean.TRUE.equals(rows.getFirst().get("is_banned"))) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tài khoản đang bị khóa.");
+                }
+                return parsedId;
             }
 
             String username = claims.getSubject();

@@ -75,6 +75,7 @@ pnpm-debug.log*
 .env
 .env*.local
 !.env.example
+**/client_secret_*.json
 application-local.properties
 application-local.yml
 application-secret.properties

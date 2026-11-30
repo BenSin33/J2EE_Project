@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
-import { fetchRecentUpdates } from '@/lib/api'
+import { fetchRecentUpdates, MangaApiItem, resolveCoverUrl } from '@/lib/api'
 
 interface HeroSlide {
   id: string | number
@@ -85,13 +85,12 @@ function StarRating({ rating }: { rating: number }) {
 export default function Hero() {
   const [slides, setSlides] = useState<HeroSlide[]>(SLIDES)
   const [active, setActive] = useState(0)
-  const [prev, setPrev] = useState(0)
   const [isTransitioning, setIsTransitioning] = useState(false)
 
   useEffect(() => {
     let isMounted = true
     fetchRecentUpdates()
-      .then((data: any[]) => {
+      .then((data: MangaApiItem[]) => {
         if (isMounted && Array.isArray(data) && data.length > 0) {
           const mapped: HeroSlide[] = data.slice(0, 4).map((m, idx) => ({
             id: m.id,
@@ -104,7 +103,7 @@ export default function Hero() {
             votes: `${Math.max(1, m.ratingCount || 12)} đánh giá`,
             chapter: 'Full Chap',
             description: m.description || 'Khám phá bộ truyện hấp dẫn đã được đồng bộ đầy đủ chương và trang ảnh chất lượng cao trên MangaHub.',
-            image: m.coverImageUrl || SLIDES[idx % SLIDES.length].image,
+            image: resolveCoverUrl(m.coverImageUrl, m.id, SLIDES[idx % SLIDES.length].image),
             accent: '#8b5cf6',
             gradient: 'from-[#0d0a1a] via-[#1a0f2e]/80 to-transparent',
           }))
@@ -120,7 +119,6 @@ export default function Hero() {
 
   const goTo = useCallback((idx: number) => {
     if (isTransitioning || idx === active) return
-    setPrev(active)
     setActive(idx)
     setIsTransitioning(true)
     setTimeout(() => setIsTransitioning(false), 600)
