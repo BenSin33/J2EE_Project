@@ -12,9 +12,9 @@ Service dùng NamedParameterJdbcTemplate và PostgreSQL INSERT ON CONFLICT với
 
 ## Thành viên 1 cần nối xác thực
 
-SecurityConfig bảo vệ /api/v1/me/** và trả HTTP 401 cho Guest; CORS cho http://localhost:3000 có credentials. Authentication.getName() phải là UUID nội bộ users.id; ReadingProgressService.currentUser kiểm tra người dùng tồn tại và không bị ban. Nếu principal của nhóm dùng email/username, cần sửa adapter currentUser cùng thành viên 1; không nhận userId từ request để giả danh tài khoản.
+SecurityConfig bảo vệ /api/v1/me/**; CORS cho http://localhost:3000 có credentials. JwtAuthenticationFilter xác thực Bearer token rồi tải principal User từ database. ReadingProgressService.currentUser lấy User.id và kiểm tra tài khoản tồn tại, không bị ban. Không dùng Authentication.getName() làm UUID vì token hiện dùng username làm subject; không nhận userId từ request để giả danh tài khoản.
 
-Frontend readerAccountRequest hiện gửi credentials: include, dùng phiên Spring Security nếu có. Nếu nhóm chọn JWT header, thành viên 1 nối interceptor/auth fetch vào hàm này. Chưa có API login/JWT trong repository nên không thể thử luồng tài khoản thật từ UI hiện tại. Không tạo tài khoản hoặc token giả để bypass xác thực. Khi đăng nhập xong, reload Reader/History để tải vị trí của tài khoản.
+Frontend readerAccountRequest đã gửi Authorization: Bearer từ authStore. Backend dùng JWT stateless, có API đăng ký/đăng nhập tại /api/auth. Khi đăng nhập xong, reload Reader/History để tải vị trí của tài khoản. Xem [cập nhật tích hợp token và kiểm thử thật](member-3-token-integration.md) để biết trạng thái migration và lệnh kiểm thử; không tạo token giả để bypass xác thực.
 
 ## Thành viên 2 cần nối dữ liệu chương
 
