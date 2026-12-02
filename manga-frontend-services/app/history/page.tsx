@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { getReadingHistory } from '@/lib/api';
+import { getReadingHistory, resolveCoverUrl } from '@/lib/api';
 import { ReadingHistory } from '@/types/reader';
 import { Navbar } from '@/components/common/Navbar';
 import { Footer } from '@/components/common/Footer';
@@ -32,7 +32,7 @@ function HistoryList({ page }: { page: number }) {
     {data.items.map(entry => <article key={entry.mangaId} className="flex gap-4 rounded-xl border border-gray-800 bg-[#16161a] p-4">
       {entry.coverImageUrl && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={entry.coverImageUrl} alt="" width={80} height={112} className="h-28 w-20 rounded object-cover" />
+        <img src={resolveCoverUrl(entry.coverImageUrl, entry.mangaId)} alt="" width={80} height={112} className="h-28 w-20 rounded object-cover" />
       )}
       <div className="flex-1"><h2 className="text-lg font-semibold">{entry.title || 'Truyện không còn khả dụng'}</h2>
         <p className="text-gray-400">{entry.chapterTitle || 'Chương đã đọc'} · Trang {entry.lastPage}/{entry.totalPages || '?'}</p>

@@ -33,7 +33,12 @@ export default function AdminContentPage() {
   const [crawlerLang, setCrawlerLang] = useState('vi');
   const [crawlerMaxChapters, setCrawlerMaxChapters] = useState(50);
   const [isImporting, setIsImporting] = useState(false);
-  const [importMessage, setImportMessage] = useState<{ type: 'success' | 'error'; text: string; mangaId?: string } | null>(null);
+  const [importMessage, setImportMessage] = useState<{
+    type: 'success' | 'warning' | 'error';
+    text: string;
+    details?: string[];
+    mangaId?: string;
+  } | null>(null);
 
   // Toast
   const [toast, setToast] = useState<string | null>(null);
@@ -123,13 +128,28 @@ export default function AdminContentPage() {
         throw new Error(data?.message || 'Lỗi khi cào dữ liệu từ MangaDex.');
       }
 
+      const importedCount: number = data.chaptersImported ?? 0;
+      const requestedMax: number = data.requestedMaxChapters ?? crawlerMaxChapters;
+      const logLines: string[] = Array.isArray(data.details) && data.details.length > 0
+        ? data.details
+        : (Array.isArray(data.warnings) ? data.warnings : []);
+
       setImportMessage({
-        type: 'success',
-        text: `Đã cào thành công "${data.title}" với ${data.chaptersImported} chương vào Database!`,
+        type: importedCount > 0 ? 'success' : 'warning',
+        text:
+          data.message ||
+          (importedCount > 0
+            ? `Đã cào thành công "${data.title}": thêm mới ${importedCount}/${requestedMax} chương vào Database!`
+            : `Đã lưu thông tin truyện "${data.title}", nhưng cào được 0/${requestedMax} chương mới vào Database.`),
+        details: logLines,
         mangaId: data.mangaId,
       });
       fetchMangas();
-      showToast(`Đã cào thành công "${data.title}"!`);
+      showToast(
+        importedCount > 0
+          ? `Đã cào "${data.title}" (${importedCount}/${requestedMax} chương)!`
+          : `Đã lưu "${data.title}" (0 chương mới — xem chi tiết lý do trên màn hình)`
+      );
     } catch (err: unknown) {
       const e = err as Error;
       setImportMessage({
@@ -233,30 +253,49 @@ export default function AdminContentPage() {
             </div>
           </div>
 
-          {/* Feedback message */}
+          {/* Feedback message + Detailed Crawler Constraints Log */}
           {importMessage && (
             <div
-              className={`p-4 rounded-xl border flex items-center justify-between ${
+              className={`p-5 rounded-xl border space-y-3 ${
                 importMessage.type === 'success'
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                  : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                  : importMessage.type === 'warning'
+                    ? 'bg-emerald-500/10 border-amber-500/40 text-emerald-200'
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
               }`}
             >
-              <div className="flex items-center gap-3">
-                {importMessage.type === 'success' ? (
-                  <CheckCircle className="w-5 h-5 shrink-0" />
-                ) : (
-                  <XCircle className="w-5 h-5 shrink-0" />
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  {importMessage.type === 'success' ? (
+                    <CheckCircle className="w-5 h-5 shrink-0 text-emerald-400 mt-0.5" />
+                  ) : importMessage.type === 'warning' ? (
+                    <AlertTriangle className="w-5 h-5 shrink-0 text-amber-400 mt-0.5" />
+                  ) : (
+                    <XCircle className="w-5 h-5 shrink-0 text-rose-400 mt-0.5" />
+                  )}
+                  <span className="text-sm font-semibold">{importMessage.text}</span>
+                </div>
+                {importMessage.mangaId && (
+                  <Link
+                    href={`/manga/${importMessage.mangaId}`}
+                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-500 transition shrink-0 self-start sm:self-auto"
+                  >
+                    Xem trang truyện →
+                  </Link>
                 )}
-                <span className="text-sm font-medium">{importMessage.text}</span>
               </div>
-              {importMessage.mangaId && (
-                <Link
-                  href={`/manga/${importMessage.mangaId}`}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-500 transition"
-                >
-                  Xem trang truyện →
-                </Link>
+
+              {importMessage.details && importMessage.details.length > 0 && (
+                <div className="rounded-lg bg-black/30 border border-white/10 p-3.5 text-xs space-y-1.5">
+                  <p className="font-semibold text-amber-300 uppercase tracking-wider text-[11px]">
+                    Nhật ký kiểm tra ràng buộc &amp; Giải thích số chương cào được:
+                  </p>
+                  <ul className="list-disc pl-4 space-y-1 text-gray-200 leading-relaxed">
+                    {importMessage.details.map((line, idx) => (
+                      <li key={idx}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </div>
           )}

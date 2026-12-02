@@ -20,12 +20,18 @@ public class MangaDexImportResponse {
     private boolean coverOnCloudinary;
     /** Ngôn ngữ chương thực sự được cào (có thể fallback từ vi sang en) */
     private String chapterLanguage;
+    /** Số chương tối đa người dùng yêu cầu cào */
+    private int requestedMaxChapters;
+    /** Tổng số chương hợp lệ đọc được hiện có trên MangaDex theo ngôn ngữ đã chọn */
+    private int availableReadableChapters;
     private int chaptersImported;
     /** Số chương bị bỏ qua: trùng số chương, link ngoài (externalUrl) hoặc không có trang */
     private int chaptersSkipped;
     private int chaptersMirrored;
     private List<String> tags;
     private List<String> authors;
+    /** Nhật ký kiểm tra ràng buộc ngôn ngữ, số chương hiện hành và lý do nếu cào ít hơn mong muốn */
+    private List<String> details;
     private List<String> warnings;
     private String message;
 }

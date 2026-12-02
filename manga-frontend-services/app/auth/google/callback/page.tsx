@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Loader2, AlertCircle } from 'lucide-react'
@@ -11,27 +11,37 @@ export default function GoogleOAuthCallbackPage() {
   const router = useRouter()
   const login = useAuthStore((state) => state.login)
   const [errorMessage, setErrorMessage] = useState('')
+  const oauthPayloadRef = useRef<{ token: string; redirect: string } | null>(null)
 
   useEffect(() => {
     let cancelled = false
 
     async function completeOAuthLogin() {
-      const hash = window.location.hash.startsWith('#')
-        ? window.location.hash.slice(1)
-        : window.location.hash
-      const hashParams = new URLSearchParams(hash)
-      const token = hashParams.get('token')
-      const rawRedirect = hashParams.get('redirect') || '/'
+      // Đọc token từ hash ở lần mount đầu và lưu vào ref để tương thích React Strict Mode (chạy useEffect 2 lần ở chế độ dev)
+      if (!oauthPayloadRef.current) {
+        const hash = window.location.hash.startsWith('#')
+          ? window.location.hash.slice(1)
+          : window.location.hash
+        const hashParams = new URLSearchParams(hash)
+        const hashToken = hashParams.get('token')
+        const hashRedirect = hashParams.get('redirect') || '/'
 
-      // Xóa ngay JWT khỏi thanh địa chỉ trình duyệt để tránh lộ trong lịch sử duyệt web
-      window.history.replaceState(null, '', '/auth/google/callback')
+        if (hashToken) {
+          oauthPayloadRef.current = { token: hashToken, redirect: hashRedirect }
+          // Xóa ngay JWT khỏi thanh địa chỉ trình duyệt sau khi đã giữ an toàn trong ref
+          window.history.replaceState(null, '', '/auth/google/callback')
+        }
+      }
 
-      if (!token) {
+      const payload = oauthPayloadRef.current
+      if (!payload?.token) {
         if (!cancelled) {
           setErrorMessage('Không nhận được mã phiên đăng nhập từ Google. Vui lòng thử đăng nhập lại.')
         }
         return
       }
+
+      const { token, redirect: rawRedirect } = payload
 
       try {
         const { data } = await axiosClient.get('/auth/me', {
