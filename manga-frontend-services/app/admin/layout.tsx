@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -55,13 +55,13 @@ const NAV_ITEMS = [
 export default function AdminLayout({ children }: AdminLayoutProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [isMounted, setIsMounted] = useState(false);
+  const isMounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
   const { user, token, isAuthenticated, logout } = useAuthStore();
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
 
   // 1. Trạng thái chờ Hydration từ localStorage
   if (!isMounted) {

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { getLibrary } from '@/lib/api';
+import { getLibrary, resolveCoverUrl } from '@/lib/api';
 import { Library, BOOKMARK_FOLDERS } from '@/types/bookmark';
 import { BookmarkControls } from '@/components/library/BookmarkControls';
 import { Navbar } from '@/components/common/Navbar';
@@ -29,7 +29,7 @@ function LibraryContent({ folder }: { folder: string }) {
     {data.items.map(item => <article key={item.mangaId} className="flex flex-col gap-4 rounded-xl border border-gray-800 bg-[#16161a] p-4 sm:flex-row">
       {item.coverImageUrl && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={item.coverImageUrl} alt="" width={96} height={144} className="h-36 w-24 rounded-lg object-cover" />
+        <img src={resolveCoverUrl(item.coverImageUrl, item.mangaId)} alt="" width={96} height={144} className="h-36 w-24 rounded-lg object-cover" />
       )}
       <div className="min-w-0 flex-1 space-y-3"><h2 className="text-xl font-semibold">{item.available ? <Link href={'/manga/' + item.mangaId}>{item.title || 'Truyện'}</Link> : item.title || 'Truyện không còn khả dụng'}</h2>
         {!item.available && <p className="text-amber-300">Không còn khả dụng</p>}

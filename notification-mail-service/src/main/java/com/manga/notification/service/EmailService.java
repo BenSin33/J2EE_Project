@@ -43,7 +43,7 @@ public class EmailService {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            helper.setFrom(fromAddress);
+            helper.setFrom(resolveFromAddress());
             helper.setTo(toEmail);
             helper.setSubject(subject);
             helper.setText(htmlContent, true);
@@ -54,109 +54,172 @@ public class EmailService {
         }
     }
 
+    private String resolveFromAddress() {
+        if (mailUsername != null && !mailUsername.isBlank()
+                && (fromAddress == null || fromAddress.isBlank()
+                || (fromAddress.contains("mangahub.j2ee@gmail.com")
+                && !"mangahub.j2ee@gmail.com".equalsIgnoreCase(mailUsername.trim())))) {
+            return "MangaHub <" + mailUsername.trim() + ">";
+        }
+        return fromAddress;
+    }
+
+    @Async
     public void sendOtpEmail(String toEmail, String otpCode, String username) {
         String safeName = (username != null && !username.isBlank()) ? username : "Độc giả";
         String subject = "MangaHub - Mã xác thực OTP đặt lại mật khẩu: " + otpCode;
         String html = """
             <!DOCTYPE html>
             <html>
-            <head>
-              <meta charset="utf-8">
-              <style>
-                body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
-                .card { max-width: 520px; margin: 0 auto; background: #1e293b; border-radius: 16px; border: 1px solid #334155; overflow: hidden; }
-                .header { background: linear-gradient(135deg, #6366f1 0%%, #a855f7 100%%); padding: 30px 20px; text-align: center; }
-                .header h1 { margin: 0; color: #ffffff; font-size: 24px; font-weight: 800; }
-                .content { padding: 30px; text-align: center; }
-                .otp-box { background: #0f172a; border: 2px dashed #6366f1; border-radius: 12px; font-size: 32px; font-weight: 800; letter-spacing: 6px; color: #38bdf8; padding: 15px 25px; display: inline-block; margin: 25px 0; }
-                .footer { font-size: 12px; color: #94a3b8; text-align: center; padding-bottom: 20px; }
-              </style>
-            </head>
-            <body>
-              <div class="card">
-                <div class="header"><h1>MangaHub Notification Service</h1></div>
-                <div class="content">
-                  <h2>Xin chào %s!</h2>
-                  <p>Mã OTP đặt lại mật khẩu của bạn có hiệu lực trong <strong>10 phút</strong>:</p>
-                  <div class="otp-box">%s</div>
-                  <p style="font-size: 13px; color: #94a3b8;">Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này.</p>
-                </div>
-                <div class="footer">&copy; 2026 MangaHub Microservices.</div>
-              </div>
+            <head><meta charset="utf-8"></head>
+            <body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: 'Segoe UI', Arial, sans-serif;">
+              <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background-color: #f1f5f9; padding: 28px 16px;">
+                <tr>
+                  <td align="center">
+                    <table role="presentation" width="540" cellpadding="0" cellspacing="0" style="max-width: 540px; width: 100%%; background-color: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden;">
+                      <tr>
+                        <td style="background-color: #4f46e5; background: linear-gradient(135deg, #4f46e5 0%%, #9333ea 100%%); padding: 28px 24px; text-align: center;">
+                          <h1 style="margin: 0; color: #ffffff; font-size: 22px; font-weight: 800; letter-spacing: 0.4px;">MangaHub Notification Service</h1>
+                          <p style="margin: 6px 0 0 0; color: #e0e7ff; font-size: 13px;">Xác thực bảo mật tài khoản</p>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 32px 28px; text-align: center; background-color: #ffffff;">
+                          <h2 style="margin: 0 0 12px 0; color: #0f172a; font-size: 20px; font-weight: 700;">Xin chào %s!</h2>
+                          <p style="margin: 0 0 8px 0; color: #334155; font-size: 15px; line-height: 1.6;">
+                            Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn.
+                          </p>
+                          <p style="margin: 0 0 22px 0; color: #334155; font-size: 15px; line-height: 1.6;">
+                            Mã OTP đặt lại mật khẩu có hiệu lực trong <strong style="color: #0f172a;">10 phút</strong>:
+                          </p>
+                          <div style="display: inline-block; background-color: #eef2ff; border: 2px dashed #4f46e5; border-radius: 12px; padding: 16px 32px; margin: 4px 0 22px 0;">
+                            <span style="font-family: 'Consolas', 'Courier New', monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #312e81;">%s</span>
+                          </div>
+                          <p style="margin: 0; color: #64748b; font-size: 13px; line-height: 1.5;">
+                            Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này để bảo vệ tài khoản.
+                          </p>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px 24px; text-align: center;">
+                          <p style="margin: 0; color: #64748b; font-size: 12px;">&copy; 2026 MangaHub Microservices. All rights reserved.</p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
             </body>
             </html>
             """.formatted(safeName, otpCode);
         sendHtmlEmail(toEmail, subject, html);
     }
 
+    @Async
     public void sendWelcomeEmail(String toEmail, String username) {
         String safeName = (username != null && !username.isBlank()) ? username : "Độc giả mới";
         String subject = "Chào mừng bạn đến với MangaHub!";
         String html = """
             <!DOCTYPE html>
             <html>
-            <head>
-              <meta charset="utf-8">
-              <style>
-                body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
-                .card { max-width: 520px; margin: 0 auto; background: #1e293b; border-radius: 16px; border: 1px solid #334155; overflow: hidden; }
-                .header { background: linear-gradient(135deg, #ec4899 0%%, #8b5cf6 100%%); padding: 30px 20px; text-align: center; }
-                .header h1 { margin: 0; color: #ffffff; font-size: 24px; font-weight: 800; }
-                .content { padding: 30px; line-height: 1.6; }
-              </style>
-            </head>
-            <body>
-              <div class="card">
-                <div class="header"><h1>MangaHub Community</h1></div>
-                <div class="content">
-                  <h2>Chào mừng %s!</h2>
-                  <p>Tài khoản của bạn đã được đăng ký thành công trên nền tảng MangaHub Microservices.</p>
-                  <p>Chúc bạn có những giây phút đọc truyện tuyệt vời!</p>
-                </div>
-              </div>
+            <head><meta charset="utf-8"></head>
+            <body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: 'Segoe UI', Arial, sans-serif;">
+              <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background-color: #f1f5f9; padding: 28px 16px;">
+                <tr>
+                  <td align="center">
+                    <table role="presentation" width="540" cellpadding="0" cellspacing="0" style="max-width: 540px; width: 100%%; background-color: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden;">
+                      <tr>
+                        <td style="background-color: #7c3aed; background: linear-gradient(135deg, #ec4899 0%%, #7c3aed 100%%); padding: 28px 24px; text-align: center;">
+                          <h1 style="margin: 0; color: #ffffff; font-size: 22px; font-weight: 800;">MangaHub Community</h1>
+                          <p style="margin: 6px 0 0 0; color: #fce7f3; font-size: 13px;">Chào mừng thành viên mới</p>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 32px 28px; background-color: #ffffff;">
+                          <h2 style="margin: 0 0 14px 0; color: #0f172a; font-size: 20px; font-weight: 700;">Chào mừng %s!</h2>
+                          <p style="margin: 0 0 12px 0; color: #334155; font-size: 15px; line-height: 1.6;">
+                            Tài khoản của bạn đã được đăng ký thành công trên nền tảng <strong style="color: #0f172a;">MangaHub Microservices</strong>.
+                          </p>
+                          <p style="margin: 0; color: #334155; font-size: 15px; line-height: 1.6;">
+                            Bạn có thể bắt đầu đọc truyện, lưu tiến độ tự động, theo dõi tủ sách cá nhân và nhận thông báo chương mới ngay bây giờ. Chúc bạn có những giây phút đọc truyện tuyệt vời!
+                          </p>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px 24px; text-align: center;">
+                          <p style="margin: 0; color: #64748b; font-size: 12px;">&copy; 2026 MangaHub Microservices. All rights reserved.</p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
             </body>
             </html>
             """.formatted(safeName);
         sendHtmlEmail(toEmail, subject, html);
     }
 
+    @Async
     public void sendPaymentReceiptEmail(String toEmail, String username, Long amount, Long coins, String txnRef) {
         String safeName = (username != null && !username.isBlank()) ? username : "Độc giả";
         String formattedAmount = NumberFormat.getCurrencyInstance(Locale.of("vi", "VN")).format(amount != null ? amount : 0);
+        String formattedCoins = NumberFormat.getIntegerInstance(Locale.of("vi", "VN")).format(coins != null ? coins : 0);
         String subject = "MangaHub - Xác nhận nạp xu thành công: " + txnRef;
         String html = """
             <!DOCTYPE html>
             <html>
-            <head>
-              <meta charset="utf-8">
-              <style>
-                body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
-                .card { max-width: 520px; margin: 0 auto; background: #1e293b; border-radius: 16px; border: 1px solid #334155; overflow: hidden; }
-                .header { background: linear-gradient(135deg, #10b981 0%%, #06b6d4 100%%); padding: 25px 20px; text-align: center; }
-                .header h1 { margin: 0; color: #ffffff; font-size: 22px; font-weight: 800; }
-                .content { padding: 30px; line-height: 1.6; }
-                .table-info { width: 100%%; margin: 20px 0; border-collapse: collapse; }
-                .table-info td { padding: 10px 0; border-bottom: 1px solid #334155; }
-                .table-info td:last-child { text-align: right; font-weight: bold; }
-                .coins-badge { color: #f59e0b; font-size: 18px; font-weight: 800; }
-              </style>
-            </head>
-            <body>
-              <div class="card">
-                <div class="header"><h1>Thanh Toán VNPay Thành Công!</h1></div>
-                <div class="content">
-                  <p>Xin chào <strong>%s</strong>,</p>
-                  <p>Giao dịch nạp xu vào tài khoản của bạn qua cổng <strong>VNPay</strong> đã hoàn tất thành công.</p>
-                  <table class="table-info">
-                    <tr><td>Mã giao dịch (TxnRef):</td><td>%s</td></tr>
-                    <tr><td>Số tiền thanh toán:</td><td style="color: #34d399;">%s</td></tr>
-                    <tr><td>Số xu nhận được:</td><td class="coins-badge">+%d Xu</td></tr>
-                  </table>
-                </div>
-              </div>
+            <head><meta charset="utf-8"></head>
+            <body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: 'Segoe UI', Arial, sans-serif;">
+              <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background-color: #f1f5f9; padding: 28px 16px;">
+                <tr>
+                  <td align="center">
+                    <table role="presentation" width="540" cellpadding="0" cellspacing="0" style="max-width: 540px; width: 100%%; background-color: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden;">
+                      <tr>
+                        <td style="background-color: #059669; background: linear-gradient(135deg, #059669 0%%, #0891b2 100%%); padding: 26px 24px; text-align: center;">
+                          <h1 style="margin: 0; color: #ffffff; font-size: 22px; font-weight: 800;">Thanh Toán VNPay Thành Công!</h1>
+                          <p style="margin: 6px 0 0 0; color: #d1fae5; font-size: 13px;">Biên lai điện tử MangaHub</p>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 28px; background-color: #ffffff;">
+                          <p style="margin: 0 0 10px 0; color: #0f172a; font-size: 15px; line-height: 1.6;">
+                            Xin chào <strong style="color: #0f172a;">%s</strong>,
+                          </p>
+                          <p style="margin: 0 0 20px 0; color: #334155; font-size: 15px; line-height: 1.6;">
+                            Giao dịch nạp xu vào tài khoản của bạn qua cổng <strong style="color: #0f172a;">VNPay</strong> đã hoàn tất thành công.
+                          </p>
+                          <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; border-collapse: separate;">
+                            <tr>
+                              <td style="padding: 12px 16px; color: #475569; font-size: 14px; border-bottom: 1px solid #e2e8f0;">Mã giao dịch (TxnRef):</td>
+                              <td style="padding: 12px 16px; color: #0f172a; font-size: 14px; font-weight: 700; text-align: right; font-family: 'Consolas', 'Courier New', monospace; border-bottom: 1px solid #e2e8f0;">%s</td>
+                            </tr>
+                            <tr>
+                              <td style="padding: 12px 16px; color: #475569; font-size: 14px; border-bottom: 1px solid #e2e8f0;">Số tiền thanh toán:</td>
+                              <td style="padding: 12px 16px; color: #059669; font-size: 15px; font-weight: 700; text-align: right; border-bottom: 1px solid #e2e8f0;">%s</td>
+                            </tr>
+                            <tr>
+                              <td style="padding: 12px 16px; color: #475569; font-size: 14px;">Số xu nhận được:</td>
+                              <td style="padding: 12px 16px; color: #d97706; font-size: 18px; font-weight: 800; text-align: right;">+%s Xu</td>
+                            </tr>
+                          </table>
+                          <p style="margin: 20px 0 0 0; color: #64748b; font-size: 13px; line-height: 1.5;">
+                            Số dư Xu mới đã được cộng trực tiếp vào Ví Xu của bạn trên MangaHub. Cảm ơn bạn đã ủng hộ!
+                          </p>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px 24px; text-align: center;">
+                          <p style="margin: 0; color: #64748b; font-size: 12px;">&copy; 2026 MangaHub Microservices. All rights reserved.</p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
             </body>
             </html>
-            """.formatted(safeName, txnRef, formattedAmount, coins != null ? coins : 0);
+            """.formatted(safeName, txnRef, formattedAmount, formattedCoins);
         sendHtmlEmail(toEmail, subject, html);
     }
 }

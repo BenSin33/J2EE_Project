@@ -54,7 +54,8 @@ export function DemoProgressReader({ chapter, demo = true, prevChapter = null, n
     const controller = new AbortController();
     (demo ? getDemoProgress : getReadingProgress)(chapter.mangaId, controller.signal).then(progress => {
       if (controller.signal.aborted) return;
-      const page = progress?.chapterId === chapter.chapterId ? Math.max(1, Math.min(progress.lastPage, chapter.totalPages)) : 1;
+      const safeTotal = Math.max(1, chapter.totalPages);
+      const page = progress?.chapterId === chapter.chapterId ? Math.max(1, Math.min(progress.lastPage, safeTotal)) : 1;
       latest.current = page;
       setCanSave(true); setNeedsRetry(false); setNeedsLogin(false);
       setCurrent(page); setInitial(page); setSaved(progress);
@@ -108,7 +109,7 @@ export function DemoProgressReader({ chapter, demo = true, prevChapter = null, n
 
   // Once the reader is ~70% through, preload the next chapter's first pages.
   useEffect(() => {
-    if (!nextChapter || prefetched.current === nextChapter.id || current / chapter.totalPages < 0.7) return;
+    if (!nextChapter || prefetched.current === nextChapter.id || chapter.totalPages <= 0 || current / chapter.totalPages < 0.7) return;
     prefetched.current = nextChapter.id;
     fetchReaderChapter(nextChapter.id)
       .then(next => next.pages.slice(0, 3).forEach(page => preloadImage(page.imageUrl)))
@@ -117,8 +118,8 @@ export function DemoProgressReader({ chapter, demo = true, prevChapter = null, n
 
   const goPrev = useCallback(() => { if (prevChapter) router.push('/chapter/' + prevChapter.id); }, [prevChapter, router]);
   const goNext = useCallback(() => { if (nextChapter) router.push('/chapter/' + nextChapter.id); }, [nextChapter, router]);
-  const percent = Math.min(100, current / chapter.totalPages * 100);
-  const atEnd = settings.readingMode === 'VERTICAL' || current === chapter.totalPages;
+  const percent = chapter.totalPages > 0 ? Math.min(100, (current / chapter.totalPages) * 100) : 0;
+  const atEnd = settings.readingMode === 'VERTICAL' || chapter.totalPages <= 0 || current >= chapter.totalPages;
 
   return <>
     <div className="fixed inset-x-0 top-0 z-[60] h-1 bg-gray-800/60" role="progressbar" aria-label="Tiến độ đọc chương" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}>

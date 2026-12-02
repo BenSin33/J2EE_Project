@@ -214,6 +214,7 @@ public class MangaDexService {
         int limitChapters = Math.max(1, Math.min(maxChapters, MAX_CHAPTERS));
         boolean uploadCover = !Boolean.FALSE.equals(request.getUploadCover());
         int requestedMirror = request.getMirrorChapters() == null ? 0 : request.getMirrorChapters();
+        List<String> details = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
 
         // 1. Lấy chi tiết truyện
@@ -226,13 +227,30 @@ public class MangaDexService {
         JsonNode mangaNode = getJson(mangaUri, "Không tải được truyện từ MangaDex").path("data");
         ParsedManga parsed = parseManga(mangadexId, mangaNode);
 
-        // 2. Lấy danh sách chương (fallback sang tiếng Anh nếu không có bản tiếng Việt)
+        // 2. Lấy danh sách chương ĐÚNG theo ngôn ngữ người dùng chọn (KHÔNG tự động fallback sang ngôn ngữ khác)
         FeedResult feed = fetchChapterFeed(mangadexId, lang, limitChapters);
         String chapterLanguage = lang;
-        if (feed.chapters().isEmpty() && "vi".equals(lang)) {
-            warnings.add("Truyện chưa có chương tiếng Việt khả dụng, đã chuyển sang cào chương tiếng Anh");
-            feed = fetchChapterFeed(mangadexId, "en", limitChapters);
-            chapterLanguage = "en";
+        String langLabel = switch (chapterLanguage) {
+            case "vi" -> "Tiếng Việt (vi)";
+            case "en" -> "Tiếng Anh (en)";
+            case "ja" -> "Tiếng Nhật (ja)";
+            default -> chapterLanguage;
+        };
+
+        int externalOrEmptyCount = 0;
+        if (feed.chapters().size() < limitChapters) {
+            int rawTotal = countRawChaptersSafe(mangadexId, chapterLanguage);
+            externalOrEmptyCount = Math.max(0, rawTotal - feed.totalReadableOnMangaDex());
+        }
+
+        List<String> otherAvailableLangs = new ArrayList<>();
+        for (JsonNode lNode : mangaNode.path("attributes").path("availableTranslatedLanguages")) {
+            if (!lNode.isNull()) {
+                String code = lNode.asText("").trim();
+                if (!code.isEmpty() && !code.equalsIgnoreCase(chapterLanguage)) {
+                    otherAvailableLangs.add(code);
+                }
+            }
         }
 
         // 3. Ảnh bìa: upload lên Cloudinary (nếu đã cấu hình), lỗi thì giữ link MangaDex
@@ -264,6 +282,57 @@ public class MangaDexService {
         final List<ParsedChapter> chapters = feed.chapters();
         SaveResult saved = transactionTemplate.execute(status -> saveImport(parsed, finalCoverUrl, chapters));
 
+        // 4b. Ghi nhật ký rõ số chương hiện hành theo ngôn ngữ đã chọn và giải thích lý do nếu ít hơn số mong muốn
+        if (feed.chapters().isEmpty()) {
+            if (externalOrEmptyCount > 0) {
+                String reason = String.format(
+                        "Số chương %s hiện tại có thể cào là 0 chương (MangaDex có %d mục nhưng đều là link ngoài như MangaPlus / giới hạn bản quyền DMCA hoặc 0 trang ảnh).",
+                        langLabel, externalOrEmptyCount);
+                details.add(reason);
+                warnings.add(reason);
+            } else {
+                String reason = String.format(
+                        "Số chương %s hiện tại trên MangaDex có là 0 chương (chưa có bản dịch %s nào khả dụng trên MangaDex).",
+                        langLabel, langLabel);
+                details.add(reason);
+                warnings.add(reason);
+            }
+            if (!otherAvailableLangs.isEmpty()) {
+                String preview = String.join(", ", otherAvailableLangs.stream().limit(8).toList());
+                details.add("Gợi ý: Trên MangaDex bộ truyện này có khai báo bản dịch ngôn ngữ khác (" + preview + "). Bạn có thể tự đổi mục 'Ngôn ngữ chương' nếu muốn cào thử.");
+            }
+            details.add("Hệ thống chỉ lưu thông tin truyện, tác giả, thể loại và ảnh bìa; không tự động chuyển sang ngôn ngữ khác.");
+        } else if (saved.chaptersSaved() < limitChapters) {
+            if (feed.chapters().size() < limitChapters) {
+                details.add(String.format(
+                        "Số chương %s hiện tại trên MangaDex có là %d chương hợp lệ (ít hơn mức tối đa %d chương bạn yêu cầu%s%s).",
+                        langLabel,
+                        feed.chapters().size(),
+                        limitChapters,
+                        externalOrEmptyCount > 0 ? "; đã bỏ qua " + externalOrEmptyCount + " chương link ngoài/0 trang" : "",
+                        feed.skippedDuplicateNumber() > 0 ? "; đã gộp " + feed.skippedDuplicateNumber() + " bản dịch trùng số chương" : ""));
+            } else {
+                details.add(String.format(
+                        "Số chương %s hệ thống lấy về theo giới hạn là %d/%d chương%s.",
+                        langLabel,
+                        feed.chapters().size(),
+                        limitChapters,
+                        feed.skippedDuplicateNumber() > 0 ? " (đã gộp " + feed.skippedDuplicateNumber() + " bản dịch trùng số chương)" : ""));
+            }
+            if (saved.duplicates() > 0) {
+                details.add(String.format(
+                        "Chống trùng lặp CSDL: %d/%d chương đã tồn tại sẵn trong Database MangaHub nên được giữ nguyên, chỉ thêm mới %d chương.",
+                        saved.duplicates(), feed.chapters().size(), saved.chaptersSaved()));
+            }
+        } else {
+            details.add(String.format(
+                    "Số chương %s đã cào đủ %d/%d chương theo đúng số lượng tối đa bạn yêu cầu%s.",
+                    langLabel,
+                    saved.chaptersSaved(),
+                    limitChapters,
+                    feed.skippedDuplicateNumber() > 0 ? " (đã gộp " + feed.skippedDuplicateNumber() + " bản dịch trùng số chương)" : ""));
+        }
+
         // 5. (Tuỳ chọn) Upload trang ảnh của vài chương đầu lên Cloudinary
         int mirrored = 0;
         int mirrorCount = Math.max(0, Math.min(requestedMirror, MAX_MIRROR_CHAPTERS));
@@ -283,7 +352,19 @@ public class MangaDexService {
             }
         }
 
-        int skipped = feed.skipped() + saved.duplicates();
+        int skipped = feed.skipped() + externalOrEmptyCount + saved.duplicates();
+        log.info("Cào MangaDex '{}' ({}): lưu mới {}/{} chương ({}), bỏ qua {} chương",
+                parsed.title(), mangadexId, saved.chaptersSaved(), limitChapters, chapterLanguage, skipped);
+
+        String summaryMsg = saved.chaptersSaved() > 0
+                ? String.format("Đã cào thành công truyện \"%s\": thêm mới %d/%d chương (%s), bỏ qua %d chương.",
+                        parsed.title(), saved.chaptersSaved(), limitChapters, chapterLanguage, skipped)
+                : (saved.duplicates() > 0
+                        ? String.format("Đã cập nhật truyện \"%s\": 0/%d chương mới (đã có sẵn %d chương %s trong Database).",
+                                parsed.title(), limitChapters, saved.duplicates(), chapterLanguage)
+                        : String.format("Đã lưu thông tin truyện \"%s\", nhưng cào được 0/%d chương (%s) từ MangaDex.",
+                                parsed.title(), limitChapters, chapterLanguage));
+
         return MangaDexImportResponse.builder()
                 .mangaId(saved.mangaId())
                 .mangadexId(mangadexId)
@@ -291,14 +372,16 @@ public class MangaDexService {
                 .coverImageUrl(finalCoverUrl)
                 .coverOnCloudinary(coverOnCloudinary)
                 .chapterLanguage(chapterLanguage)
+                .requestedMaxChapters(limitChapters)
+                .availableReadableChapters(feed.chapters().size())
                 .chaptersImported(saved.chaptersSaved())
                 .chaptersSkipped(skipped)
                 .chaptersMirrored(mirrored)
                 .tags(parsed.tags().stream().map(ParsedTag::name).toList())
                 .authors(parsed.people().stream().map(ParsedPerson::name).distinct().toList())
+                .details(details)
                 .warnings(warnings)
-                .message(String.format("Đã cào thành công truyện '%s': %d chương (%s), bỏ qua %d chương",
-                        parsed.title(), saved.chaptersSaved(), chapterLanguage, skipped))
+                .message(summaryMsg)
                 .build();
     }
 
@@ -391,8 +474,10 @@ public class MangaDexService {
         List<ParsedChapter> chapters = new ArrayList<>();
         Set<String> seenNumbers = new HashSet<>();
         int skipped = 0;
+        int skippedDuplicates = 0;
         int offset = 0;
         int total = Integer.MAX_VALUE;
+        int readableTotal = 0;
 
         while (chapters.size() < limitChapters && offset < total && offset < 10000) {
             URI feedUri = UriComponentsBuilder.fromUriString(baseUrl)
@@ -419,6 +504,7 @@ public class MangaDexService {
                 break;
             }
             total = root.path("total").asInt(0);
+            readableTotal = total;
             JsonNode data = root.path("data");
             if (data.isEmpty()) break;
 
@@ -437,6 +523,7 @@ public class MangaDexService {
                 if (!seenNumbers.add(chapterNumber)) {
                     // Nhiều nhóm dịch cùng một chương: giữ bản đầu tiên
                     skipped++;
+                    skippedDuplicates++;
                     continue;
                 }
                 if (chapters.size() >= limitChapters) break;
@@ -465,7 +552,27 @@ public class MangaDexService {
             pause();
         }
 
-        return new FeedResult(chapters, skipped);
+        return new FeedResult(chapters, readableTotal, skipped, skippedDuplicates);
+    }
+
+    /**
+     * Đếm tổng số bản đăng chương thô trên MangaDex (gồm cả externalUrl / 0 trang) để giải thích lý do bỏ qua trên UI.
+     */
+    private int countRawChaptersSafe(UUID mangadexId, String lang) {
+        try {
+            URI rawUri = UriComponentsBuilder.fromUriString(baseUrl)
+                    .path("/manga/{id}/feed")
+                    .queryParam("translatedLanguage[]", lang)
+                    .queryParam("contentRating[]", "safe", "suggestive", "erotica")
+                    .queryParam("includeFuturePublishAt", 0)
+                    .queryParam("limit", 1)
+                    .encode()
+                    .buildAndExpand(mangadexId)
+                    .toUri();
+            return getJson(rawUri, "Không đếm được tổng chương").path("total").asInt(0);
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     // =====================================================================
@@ -628,6 +735,26 @@ public class MangaDexService {
             else if (lower.endsWith(".webp")) mediaType = MediaType.parseMediaType("image/webp");
             else if (lower.endsWith(".gif")) mediaType = MediaType.IMAGE_GIF;
         }
+        return new PageImageData(bytes, mediaType);
+    }
+
+    /**
+     * Proxy ảnh bìa MangaDex qua Backend để trình duyệt hiển thị trực tiếp không bị ERR_BLOCKED_BY_ORB.
+     */
+    @Transactional(readOnly = true)
+    public PageImageData getMangaCoverImage(UUID mangaId) {
+        Manga manga = mangaRepository.findById(mangaId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Truyện không tồn tại"));
+        String coverUrl = manga.getCoverImageUrl();
+        if (coverUrl == null || coverUrl.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Truyện chưa có ảnh bìa");
+        }
+        byte[] bytes = downloadBytes(coverUrl);
+        MediaType mediaType = MediaType.IMAGE_JPEG;
+        String lower = coverUrl.toLowerCase();
+        if (lower.endsWith(".png")) mediaType = MediaType.IMAGE_PNG;
+        else if (lower.endsWith(".webp")) mediaType = MediaType.parseMediaType("image/webp");
+        else if (lower.endsWith(".gif")) mediaType = MediaType.IMAGE_GIF;
         return new PageImageData(bytes, mediaType);
     }
 
@@ -912,7 +1039,7 @@ public class MangaDexService {
     private record ParsedChapter(UUID mangadexId, String volume, String chapterNumber, String title, String language,
                                  OffsetDateTime publishAt) {}
 
-    private record FeedResult(List<ParsedChapter> chapters, int skipped) {}
+    private record FeedResult(List<ParsedChapter> chapters, int totalReadableOnMangaDex, int skipped, int skippedDuplicateNumber) {}
 
     private record SaveResult(UUID mangaId, int chaptersSaved, int duplicates, List<UUID> chapterIds) {}
 

@@ -28,11 +28,14 @@ interface ImportResponse {
   coverImageUrl?: string;
   coverOnCloudinary?: boolean;
   chapterLanguage?: string;
+  requestedMaxChapters?: number;
+  availableReadableChapters?: number;
   chaptersImported: number;
   chaptersSkipped?: number;
   chaptersMirrored?: number;
   tags?: string[];
   authors?: string[];
+  details?: string[];
   warnings?: string[];
   message: string;
 }
@@ -259,11 +262,27 @@ export function MangaDexImporter() {
                 ))}
               </div>
             )}
-            {importResult.warnings && importResult.warnings.length > 0 && (
-              <ul className="mt-2 text-xs text-amber-300 list-disc pl-4 space-y-0.5">
-                {importResult.warnings.map((w) => <li key={w}>{w}</li>)}
-              </ul>
+            {importResult.details && importResult.details.length > 0 && (
+              <div className="mt-3 rounded-lg bg-black/30 border border-white/10 p-3 text-xs space-y-1">
+                <p className="font-semibold text-amber-300 uppercase tracking-wider text-[11px]">
+                  Nhật ký kiểm tra ràng buộc &amp; Giải thích số chương:
+                </p>
+                <ul className="list-disc pl-4 space-y-1 text-gray-200 leading-relaxed">
+                  {importResult.details.map((d, i) => (
+                    <li key={i}>{d}</li>
+                  ))}
+                </ul>
+              </div>
             )}
+            {(!importResult.details || importResult.details.length === 0) &&
+              importResult.warnings &&
+              importResult.warnings.length > 0 && (
+                <ul className="mt-2 text-xs text-amber-300 list-disc pl-4 space-y-0.5">
+                  {importResult.warnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              )}
             <div className="mt-3 flex gap-3">
               <Link
                 href={`/manga/${importResult.mangaId}`}

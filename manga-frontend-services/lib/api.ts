@@ -2,11 +2,60 @@ import { useAuthStore } from '@/store/authStore';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1';
 
-export async function fetchMangaList(page = 0, limit = 20, keyword = '') {
+export interface MangaApiItem {
+  id: string;
+  mangadexId?: string | null;
+  title: string;
+  description?: string | null;
+  coverImageUrl?: string | null;
+  originType?: string | null;
+  status?: string | null;
+  contentRating?: string | null;
+  viewsCount?: number | null;
+  bookmarksCount?: number | null;
+  ratingScore?: number | string | null;
+  ratingCount?: number | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface GenreSummary {
+  id: string;
+  name: string;
+  groupType?: string | null;
+  mangaCount: number;
+}
+
+export function resolveCoverUrl(
+  coverUrl?: string | null,
+  mangaId?: string | number | null,
+  fallback = 'https://images.unsplash.com/photo-1614850523459-c2f4c699c52e?w=320&h=440&fit=crop&auto=format'
+): string {
+  if (!coverUrl || !coverUrl.trim()) return fallback;
+  if (
+    coverUrl.includes('uploads.mangadex.org') &&
+    typeof mangaId === 'string' &&
+    mangaId.length > 0 &&
+    !mangaId.startsWith('mock-') &&
+    mangaId !== 'demo'
+  ) {
+    return `${API_BASE_URL}/mangas/${encodeURIComponent(mangaId)}/cover`;
+  }
+  return coverUrl;
+}
+
+export async function fetchMangaList(page = 0, limit = 20, keyword = '', tag = '') {
   const query = new URLSearchParams({ page: page.toString(), limit: limit.toString() });
-  if (keyword) query.set('keyword', keyword);
+  if (keyword.trim()) query.set('keyword', keyword.trim());
+  if (tag.trim()) query.set('tag', tag.trim());
   const res = await fetch(`${API_BASE_URL}/mangas?${query.toString()}`, { cache: 'no-store' });
   if (!res.ok) throw new Error('Failed to fetch manga list');
+  return res.json() as Promise<{ content: MangaApiItem[]; totalElements: number; totalPages: number }>;
+}
+
+export async function fetchGenres(): Promise<GenreSummary[]> {
+  const res = await fetch(`${API_BASE_URL}/mangas/genres`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('Failed to fetch genres');
   return res.json();
 }
 

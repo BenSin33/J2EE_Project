@@ -99,6 +99,13 @@ function VerticalReader({ pages, startPage, widthClass, pageGap, keyboardEnabled
     return () => window.removeEventListener('keydown', onKey);
   }, [keyboardEnabled, onPrevChapter, onNextChapter]);
 
+  if (pages.length === 0) {
+    return <div className="mx-auto my-8 max-w-2xl rounded-xl border border-gray-800 bg-[#16161a] p-8 text-center text-gray-300">
+      <p className="text-base font-semibold text-white">Chương này chưa có trang ảnh nào.</p>
+      <p className="mt-1 text-sm text-gray-400">Vui lòng chuyển sang chương khác hoặc quay lại sau.</p>
+    </div>;
+  }
+
   return <div ref={container} className="flex w-full flex-col items-center bg-[#0a0a0c] py-4">
     <div className={`mx-auto flex w-full flex-col ${widthClass} ${pageGap ? 'gap-2' : 'gap-0'}`}>
       {pages.map((page, index) => <PageImage key={page.pageNumber + ':' + page.imageUrl} page={page} eager={index < 2} />)}
@@ -107,11 +114,16 @@ function VerticalReader({ pages, startPage, widthClass, pageGap, keyboardEnabled
 }
 
 function PagedReader({ pages, startPage, widthClass, keyboardEnabled, onPageChange, onPrevChapter, onNextChapter }: ModeProps) {
-  const [page, setPage] = useState(() => Math.min(Math.max(startPage, 1), pages.length));
-  const top = useRef<HTMLDivElement>(null);
   const total = pages.length;
+  const [page, setPage] = useState(() => (total > 0 ? Math.min(Math.max(startPage, 1), total) : 1));
+  const top = useRef<HTMLDivElement>(null);
 
   const goTo = useCallback((target: number) => {
+    if (total === 0) {
+      if (target < 1) onPrevChapter?.();
+      else onNextChapter?.();
+      return;
+    }
     if (target < 1) { onPrevChapter?.(); return; }
     if (target > total) { onNextChapter?.(); return; }
     setPage(target);
@@ -133,7 +145,21 @@ function PagedReader({ pages, startPage, widthClass, keyboardEnabled, onPageChan
   }, [keyboardEnabled, goTo, page, total]);
 
   // Warm the browser cache with the next two pages so flipping feels instant.
-  useEffect(() => { pages.slice(page, page + 2).forEach(next => preloadImage(next.imageUrl)); }, [pages, page]);
+  useEffect(() => {
+    if (total === 0) return;
+    pages.slice(page, page + 2).forEach(next => preloadImage(next.imageUrl));
+  }, [pages, page, total]);
+
+  if (total === 0) {
+    return <div ref={top} className="mx-auto my-8 max-w-2xl rounded-xl border border-gray-800 bg-[#16161a] p-8 text-center text-gray-300">
+      <p className="text-base font-semibold text-white">Chương này chưa có trang ảnh nào.</p>
+      <p className="mt-1 text-sm text-gray-400">Vui lòng chuyển sang chương khác hoặc quay lại sau.</p>
+      {(onPrevChapter || onNextChapter) && <div className="mt-4 flex justify-center gap-3">
+        {onPrevChapter && <button onClick={onPrevChapter} className="rounded-lg bg-gray-800 px-3 py-1.5 text-sm hover:bg-gray-700">Chương trước</button>}
+        {onNextChapter && <button onClick={onNextChapter} className="rounded-lg bg-violet-600 px-3 py-1.5 text-sm text-white hover:bg-violet-500">Chương sau</button>}
+      </div>}
+    </div>;
+  }
 
   const onImageClick = (event: MouseEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest('button, a')) return;
@@ -141,7 +167,9 @@ function PagedReader({ pages, startPage, widthClass, keyboardEnabled, onPageChan
     goTo(event.clientX - box.left < box.width / 2 ? page - 1 : page + 1);
   };
 
-  const current = pages[page - 1];
+  const safeIndex = Math.min(Math.max(page, 1), total) - 1;
+  const current = pages[safeIndex];
+  if (!current) return null;
   const controls = <div className="flex items-center justify-center gap-3 py-3 text-sm">
     <button onClick={() => goTo(page - 1)} disabled={page === 1 && !onPrevChapter} className="flex items-center gap-1 rounded-lg bg-gray-800 px-3 py-1.5 transition hover:bg-gray-700 disabled:opacity-40">
       <ChevronLeft className="h-4 w-4" /> {page === 1 ? 'Chương trước' : 'Trang trước'}

@@ -29,7 +29,7 @@ interface Transaction {
 }
 
 export default function PaymentPage() {
-  const { user, isAuthenticated, login, token } = useAuthStore()
+  const { user, isAuthenticated, token } = useAuthStore()
   const router = useRouter()
 
   const [packages, setPackages] = useState<PaymentPackage[]>([])
@@ -37,9 +37,11 @@ export default function PaymentPage() {
   const [bankCode, setBankCode] = useState<string>('')
   const [isLoading, setIsLoading] = useState<boolean>(false)
   const [history, setHistory] = useState<Transaction[]>([])
-  const [historyLoading, setHistoryLoading] = useState<boolean>(false)
+  const [historyLoadedForToken, setHistoryLoadedForToken] = useState<string | null>(null)
   const [error, setError] = useState<string>('')
   const [copiedField, setCopiedField] = useState<string>('')
+
+  const historyLoading = isAuthenticated && Boolean(token) && historyLoadedForToken !== token
 
   const copyTestField = (label: string, value: string) => {
     navigator.clipboard.writeText(value)
@@ -49,28 +51,35 @@ export default function PaymentPage() {
 
   // Tải thông tin người dùng mới nhất (coins, vip)
   useEffect(() => {
-    if (token) {
-      axiosClient.get('/auth/me')
-        .then(({ data }) => {
-          if (user) {
-            login(
-              {
-                ...user,
-                coins: data.coins,
-                isVip: data.isVip,
-              },
-              token
-            )
-          }
-        })
-        .catch(() => {})
+    if (!token) return
+    let active = true
+    axiosClient.get('/auth/me')
+      .then(({ data }) => {
+        if (!active) return
+        const current = useAuthStore.getState()
+        if (current.user && current.token) {
+          current.login(
+            {
+              ...current.user,
+              coins: data.coins,
+              isVip: data.isVip,
+            },
+            current.token
+          )
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
     }
   }, [token])
 
   // Tải danh sách gói nạp
   useEffect(() => {
+    let active = true
     axiosClient.get('/payment/packages')
       .then(({ data }) => {
+        if (!active) return
         setPackages(data)
         if (data.length > 0) {
           const defaultPkg = data.find((p: PaymentPackage) => p.popular) || data[0]
@@ -78,20 +87,27 @@ export default function PaymentPage() {
         }
       })
       .catch(() => {})
+    return () => {
+      active = false
+    }
   }, [])
 
   // Tải lịch sử nạp
   useEffect(() => {
-    if (isAuthenticated) {
-      setHistoryLoading(true)
-      axiosClient.get('/payment/history')
-        .then(({ data }) => {
-          setHistory(data.content || [])
-        })
-        .catch(() => {})
-        .finally(() => setHistoryLoading(false))
+    if (!isAuthenticated || !token) return
+    let active = true
+    axiosClient.get('/payment/history')
+      .then(({ data }) => {
+        if (active) setHistory(data.content || [])
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setHistoryLoadedForToken(token)
+      })
+    return () => {
+      active = false
     }
-  }, [isAuthenticated])
+  }, [isAuthenticated, token])
 
   const handleCheckout = async () => {
     if (!isAuthenticated) {

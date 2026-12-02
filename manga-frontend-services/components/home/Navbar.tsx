@@ -11,20 +11,55 @@ const statuses = ['Ongoing', 'Completed', 'Hiatus', 'Dropped']
 interface NavbarProps {
   darkMode?: boolean
   onToggleDark?: () => void
+  initialQuery?: string
+  onSearchSubmit?: (keyword: string) => void
+  onGenreSelect?: (genre: string) => void
 }
 
-export default function Navbar({ darkMode: externalDarkMode, onToggleDark }: NavbarProps = {}) {
+export default function Navbar({
+  darkMode: externalDarkMode,
+  onToggleDark,
+  initialQuery = '',
+  onSearchSubmit,
+  onGenreSelect,
+}: NavbarProps = {}) {
   const [internalDarkMode, setInternalDarkMode] = useState(true)
   const darkMode = externalDarkMode ?? internalDarkMode
   const handleToggleDark = onToggleDark ?? (() => setInternalDarkMode(d => !d))
 
   const [filterOpen, setFilterOpen] = useState(false)
   const [filterType, setFilterType] = useState<'Genre' | 'Status'>('Genre')
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
+  const [prevInitialQuery, setPrevInitialQuery] = useState(initialQuery)
+  if (initialQuery !== prevInitialQuery) {
+    setPrevInitialQuery(initialQuery)
+    setQuery(initialQuery)
+  }
   const [profileOpen, setProfileOpen] = useState(false)
   const { user, isAuthenticated, logout } = useAuthStore()
   const router = useRouter()
   const pathname = usePathname()
+
+  const triggerSearch = (rawValue: string) => {
+    const trimmed = rawValue.trim()
+    if (pathname === '/' && onSearchSubmit) {
+      onSearchSubmit(trimmed)
+    } else {
+      router.push(trimmed ? `/?q=${encodeURIComponent(trimmed)}` : '/')
+    }
+  }
+
+  const triggerGenrePick = (genreName: string) => {
+    setFilterOpen(false)
+    if (pathname === '/' && onGenreSelect) {
+      onGenreSelect(genreName)
+      if (typeof document !== 'undefined') {
+        document.getElementById('recently-updated')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    } else {
+      router.push(`/?tag=${encodeURIComponent(genreName)}`)
+    }
+  }
 
   return (
     <nav
@@ -74,24 +109,47 @@ export default function Navbar({ darkMode: externalDarkMode, onToggleDark }: Nav
               </svg>
             </button>
 
-            <div className="relative flex-1">
-              <svg
-                className="absolute left-3 top-1/2 -translate-y-1/2"
-                width="16" height="16" viewBox="0 0 16 16" fill="none"
-                style={{ color: '#606070' }}
+            <form
+              className="relative flex-1 flex items-center"
+              onSubmit={(e) => {
+                e.preventDefault()
+                triggerSearch(query)
+              }}
+            >
+              <button
+                type="submit"
+                aria-label="Tìm kiếm truyện"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#606070] hover:text-purple-400 transition-colors cursor-pointer"
               >
-                <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.5" />
-                <path d="M11 11l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              </svg>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.5" />
+                  <path d="M11 11l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+              </button>
               <input
+                id="navbar-manga-search"
+                name="q"
                 type="text"
-                placeholder="Search manga, author, or series…"
+                placeholder="Tìm tên truyện... (nhấn Enter)"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
-                className="w-full h-10 pl-9 pr-4 text-sm bg-transparent outline-none"
+                className="w-full h-10 pl-9 pr-8 text-sm bg-transparent outline-none"
                 style={{ color: '#f0f0f4', fontFamily: 'Inter, sans-serif' }}
               />
-            </div>
+              {query && (
+                <button
+                  type="button"
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  onClick={() => {
+                    setQuery('')
+                    triggerSearch('')
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 hover:text-white px-1 cursor-pointer"
+                >
+                  ✕
+                </button>
+              )}
+            </form>
           </div>
 
           {/* Filter dropdown */}
@@ -120,9 +178,18 @@ export default function Navbar({ darkMode: externalDarkMode, onToggleDark }: Nav
                 {(filterType === 'Genre' ? genres : statuses).map(item => (
                   <button
                     key={item}
-                    className="w-full text-left px-3 py-1.5 rounded-lg text-sm transition-colors hover:text-white"
+                    type="button"
+                    className="w-full text-left px-3 py-1.5 rounded-lg text-sm transition-colors hover:text-white cursor-pointer"
                     style={{ color: '#a0a0b0', fontFamily: 'Inter,sans-serif' }}
-                    onClick={() => { setQuery(item); setFilterOpen(false) }}
+                    onClick={() => {
+                      if (filterType === 'Genre') {
+                        triggerGenrePick(item)
+                      } else {
+                        setQuery(item)
+                        setFilterOpen(false)
+                        triggerSearch(item)
+                      }
+                    }}
                   >
                     {item}
                   </button>

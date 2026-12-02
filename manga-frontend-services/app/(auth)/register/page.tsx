@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { axiosClient } from '@/lib/axiosClient'
+import { useAuthStore } from '@/store/authStore'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Loader2, User, Mail, Lock } from 'lucide-react'
@@ -13,7 +14,8 @@ export default function RegisterPage() {
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [isSuccess, setIsSuccess] = useState(false)
-  
+
+  const login = useAuthStore((state) => state.login)
   const router = useRouter()
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -22,14 +24,29 @@ export default function RegisterPage() {
     setIsLoading(true)
 
     try {
-      await axiosClient.post('/auth/register', { username, email, password })
+      const { data } = await axiosClient.post('/auth/register', { username, email, password })
+      if (data?.token) {
+        login(
+          {
+            id: data.id,
+            username: data.username,
+            email: data.email,
+            role: data.role,
+            avatarUrl: data.avatarUrl,
+            coins: data.coins ?? 0,
+            isVip: data.isVip ?? false,
+            authProvider: data.authProvider || 'LOCAL',
+          },
+          data.token
+        )
+      }
       setIsSuccess(true)
       setTimeout(() => {
-        router.push('/login')
-      }, 2000)
+        router.push(data?.token ? '/' : '/login')
+      }, 1200)
     } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { message?: string } } };
-      setError(axiosErr.response?.data?.message || 'Registration failed. Please try again.')
+      const axiosErr = err as { response?: { data?: { message?: string } } }
+      setError(axiosErr.response?.data?.message || 'Đăng ký thất bại. Vui lòng kiểm tra lại thông tin và thử lại.')
     } finally {
       setIsLoading(false)
     }
@@ -43,8 +60,8 @@ export default function RegisterPage() {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
           </svg>
         </div>
-        <h2 className="text-xl font-display font-bold text-white mb-2">Registration Successful!</h2>
-        <p className="text-sm font-body text-gray-400">Redirecting you to login page...</p>
+        <h2 className="text-xl font-display font-bold text-white mb-2">Đăng ký thành công!</h2>
+        <p className="text-sm font-body text-gray-400">Đang tự động đăng nhập và chuyển về Trang chủ MangaHub...</p>
       </div>
     )
   }
@@ -60,9 +77,9 @@ export default function RegisterPage() {
               <rect x="10" y="13" width="6" height="3" rx="1.5" fill="white" opacity="0.5" />
             </svg>
           </div>
-          <h1 className="text-2xl font-bold font-display" style={{ color: '#f0f0f4' }}>Create an Account</h1>
+          <h1 className="text-2xl font-bold font-display" style={{ color: '#f0f0f4' }}>Tạo tài khoản mới</h1>
         </Link>
-        <p className="text-sm font-body" style={{ color: '#a0a0b0' }}>Join MangaHub to bookmark and track your reading</p>
+        <p className="text-sm font-body" style={{ color: '#a0a0b0' }}>Tham gia MangaHub để theo dõi truyện và lưu tiến độ đọc</p>
       </div>
 
       {error && (
@@ -73,10 +90,12 @@ export default function RegisterPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4 font-body">
         <div>
-          <label className="block text-xs font-semibold mb-1.5" style={{ color: '#a0a0b0' }}>USERNAME</label>
+          <label htmlFor="register-username" className="block text-xs font-semibold mb-1.5" style={{ color: '#a0a0b0' }}>TÊN ĐĂNG NHẬP</label>
           <div className="relative">
             <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: '#606070' }} />
             <input
+              id="register-username"
+              name="username"
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -90,32 +109,36 @@ export default function RegisterPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold mb-1.5" style={{ color: '#a0a0b0' }}>EMAIL ADDRESS</label>
+          <label htmlFor="register-email" className="block text-xs font-semibold mb-1.5" style={{ color: '#a0a0b0' }}>ĐỊA CHỈ EMAIL</label>
           <div className="relative">
             <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: '#606070' }} />
             <input
+              id="register-email"
+              name="email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full h-11 pl-10 pr-4 rounded-lg bg-transparent border outline-none focus:border-purple-500 transition-colors"
               style={{ borderColor: 'rgba(255,255,255,0.12)', color: '#f0f0f4' }}
-              placeholder="akira@example.com"
+              placeholder="ban@gmail.com"
               required
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-semibold mb-1.5" style={{ color: '#a0a0b0' }}>PASSWORD</label>
+          <label htmlFor="register-password" className="block text-xs font-semibold mb-1.5" style={{ color: '#a0a0b0' }}>MẬT KHẨU</label>
           <div className="relative">
             <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: '#606070' }} />
             <input
+              id="register-password"
+              name="password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full h-11 pl-10 pr-4 rounded-lg bg-transparent border outline-none focus:border-purple-500 transition-colors"
               style={{ borderColor: 'rgba(255,255,255,0.12)', color: '#f0f0f4' }}
-              placeholder="••••••••"
+              placeholder="Tối thiểu 6 ký tự"
               minLength={6}
               required
             />
@@ -127,12 +150,12 @@ export default function RegisterPage() {
           disabled={isLoading}
           className="btn-primary w-full h-11 rounded-lg text-white font-medium flex items-center justify-center gap-2 mt-6 cursor-pointer"
         >
-          {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Create Account'}
+          {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Đăng ký tài khoản'}
         </button>
       </form>
 
       <p className="text-center text-sm mt-6 font-body" style={{ color: '#a0a0b0' }}>
-        Already have an account? <Link href="/login" className="font-medium hover:underline" style={{ color: '#8b5cf6' }}>Sign in</Link>
+        Đã có tài khoản? <Link href="/login" className="font-medium hover:underline" style={{ color: '#8b5cf6' }}>Đăng nhập ngay</Link>
       </p>
     </div>
   )

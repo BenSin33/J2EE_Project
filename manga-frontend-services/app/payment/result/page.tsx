@@ -1,8 +1,9 @@
 'use client'
 
 import { useEffect, useState, Suspense } from 'react'
-import { useSearchParams, useRouter } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { axiosClient } from '@/lib/axiosClient'
+import { useAuthStore } from '@/store/authStore'
 import { CheckCircle2, XCircle, Loader2, Coins, ArrowRight, MailCheck } from 'lucide-react'
 import Link from 'next/link'
 import { Navbar } from '@/components/common/Navbar'
@@ -19,41 +20,75 @@ interface CallbackResult {
 
 function PaymentResultContent() {
   const searchParams = useSearchParams()
-  const router = useRouter()
-  const [result, setResult] = useState<CallbackResult | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const queryString = searchParams.toString()
+  const hasParams = queryString.length > 0
+  const [result, setResult] = useState<CallbackResult | null>(() =>
+    hasParams
+      ? null
+      : {
+          status: 'FAILED',
+          message: 'Không tìm thấy thông tin giao dịch từ VNPay.',
+        }
+  )
+  const [isLoading, setIsLoading] = useState(hasParams)
 
   useEffect(() => {
-    // Thu thập tất cả tham số trả về từ VNPay
+    if (!queryString) return
+    let active = true
+
     const params: Record<string, string> = {}
-    searchParams.forEach((value, key) => {
+    new URLSearchParams(queryString).forEach((value, key) => {
       params[key] = value
     })
 
-    if (Object.keys(params).length === 0) {
-      setResult({
-        status: 'FAILED',
-        message: 'Không tìm thấy thông tin giao dịch từ VNPay.',
-      })
-      setIsLoading(false)
-      return
-    }
-
     // Gửi tham số về backend để kiểm tra chữ ký checksum và ghi nhận nạp xu
     axiosClient.get('/payment/vnpay-callback', { params })
-      .then(({ data }) => {
+      .then(async ({ data }) => {
+        if (!active) return
         setResult(data)
+
+        // Đồng bộ lại số dư Xu và trạng thái VIP ngay lập tức trên Navbar/Store
+        if (data?.status === 'SUCCESS') {
+          const { token, user, login } = useAuthStore.getState()
+          if (token) {
+            try {
+              const { data: me } = await axiosClient.get('/auth/me')
+              if (active && me) {
+                login(
+                  {
+                    id: me.id ?? user?.id ?? '',
+                    username: me.username ?? user?.username ?? '',
+                    email: me.email ?? user?.email ?? '',
+                    role: me.role ?? user?.role ?? 'ROLE_USER',
+                    avatarUrl: me.avatarUrl ?? user?.avatarUrl,
+                    coins: me.coins,
+                    isVip: me.isVip,
+                    authProvider: me.authProvider ?? user?.authProvider,
+                  },
+                  token
+                )
+              }
+            } catch {
+              // Bỏ qua nếu phiên tạm thời không refresh được
+            }
+          }
+        }
       })
       .catch((err) => {
+        if (!active) return
         setResult({
           status: 'FAILED',
           message: err.response?.data?.message || 'Có lỗi xảy ra khi xác thực giao dịch với VNPay.',
         })
       })
       .finally(() => {
-        setIsLoading(false)
+        if (active) setIsLoading(false)
       })
-  }, [searchParams])
+
+    return () => {
+      active = false
+    }
+  }, [queryString])
 
   if (isLoading) {
     return (
